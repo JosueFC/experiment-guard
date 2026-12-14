@@ -3,6 +3,7 @@ name = "experimentguard"
 version = "0.1.0"
 description = "Analyse A/B test results and flag experiments whose conclusions should not be trusted."
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Josue Fernandez Canela" }
 ]
@@ -24,3 +25,15 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
 ]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
