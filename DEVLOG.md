@@ -15,3 +15,22 @@
 
 **Next**
 - Add ruff and pre-commit configuration and a GitHub Actions workflow, so CI is green before any real code.
+
+## 2026-12-14 (Week 1, day 2)
+
+**Done**
+- Configured ruff (lint and format) and pytest in pyproject.toml.
+- Added pre-commit hooks: whitespace, end-of-file, YAML/TOML checks, large files, merge markers and ruff.
+- Wrote the first test, a smoke test for `__version__`, and watched it fail before it passed.
+- Proved the hooks block a badly formatted file from being committed.
+- Opened and merged my first pull request (PR #1) from `chore/day02-tooling`.
+
+**Learned**
+- Pytest only collects `test_*.py` files inside the configured `tests/` folder. A test in the wrong folder gives `collected 0 items`, not an error.
+- If a pre-commit hook modifies a file, the commit is aborted. Re-stage and commit again. Run `git add` and `git commit` as one pair at a time.
+- PR #1 was merged with a regular merge commit instead of a squash. I changed the repository settings so only squash merging is allowed.
+- `PRE_COMMIT_HOME` points at filepulse's cache folder. Harmless for now, to revisit.
+
+**Next**
+- Add a GitHub Actions workflow that runs ruff and pytest on every push and pull request.
+- Then the first real function, test first: the Monte Carlo standard error helper.
