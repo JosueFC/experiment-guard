@@ -1,0 +1,26 @@
+[project]
+name = "experimentguard"
+version = "0.1.0"
+description = "Analyse A/B test results and flag experiments whose conclusions should not be trusted."
+license = "MIT"
+authors = [
+    { name = "Josue Fernandez Canela" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+    "statsmodels>=0.15.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+]

@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Data (raw files stay local)
+data/raw/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
