@@ -34,3 +34,19 @@
 **Next**
 - Add a GitHub Actions workflow that runs ruff and pytest on every push and pull request.
 - Then the first real function, test first: the Monte Carlo standard error helper.
+
+## 2026-12-14 (Week 1, day 3)
+
+**Done**
+- Added a GitHub Actions workflow running ruff and pytest on Python 3.12 and 3.13, with uv caching.
+- Added CHANGELOG.md in Keep a Changelog format, with an Unreleased section.
+- Protected `main` with a ruleset: pull request required, both CI checks required, no bypass.
+- Proved a direct push to `main` is rejected.
+
+**Learned**
+- GitHub only lists a workflow, and its badge, once the file is on the default branch.
+- Required checks can only be picked after the workflow has run once.
+- `git reset` without `--hard` undoes a commit but keeps working-tree edits.
+
+**Next**
+- The first real function, test first: the Monte Carlo standard error helper.
