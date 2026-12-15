@@ -1,5 +1,7 @@
 # ExperimentGuard
 
+[![CI](https://github.com/JosueFC/experiment-guard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JosueFC/experiment-guard/actions/workflows/ci.yml)
+
 **Check whether an A/B test result can be trusted before you ship on it.**
 ExperimentGuard is a Python library that analyses experiment results and runs validity checks on them: sample ratio mismatch, correlated assignment, peeking, multiple testing, and duplicate or missing events.
 
