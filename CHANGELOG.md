@@ -11,3 +11,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions CI running ruff and pytest on Python 3.12 and 3.13.
 - Ruff, pytest and pre-commit tooling.
 - Smoke test for the package version.
+- `two_proportion_ztest`: two-sided z-test for the difference between two proportions (pooled by default, unpooled Wald CI).
