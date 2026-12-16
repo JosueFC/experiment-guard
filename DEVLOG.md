@@ -50,3 +50,24 @@
 
 **Next**
 - The first real function, test first: the Monte Carlo standard error helper.
+
+## 2026-12-15 (Week 1, day 5)
+
+**Done**
+- Designed the public API of the first statistical test, `two_proportion_ztest`: keyword-only counts for control and treatment, returning a frozen `TwoProportionZTestResult` with the difference (p1 - p0), z, two-sided p-value and confidence interval.
+- Chose the pooled standard error by default for z and p, matching statsmodels' `proportions_ztest`, with `pooled=False` for the unpooled Wald test that docs/ademp.md pre-registers. The confidence interval is always unpooled.
+- Wrote the tests first and watched them fail with an ImportError: 4 reference cases against statsmodels to within 1e-10, 4 hand-calculated cases with the arithmetic in comments, and clear `ValueError`s for invalid input.
+- Implemented the function and merged it in PR #6, with both CI checks green.
+
+**Learned**
+- The pooled SE assumes p1 = p0, so it fits the test of H0 but not a confidence interval around a non-zero difference.
+- `bool` is a subclass of `int` in Python, so integer checks must reject `True` and `False` explicitly.
+- `norm.sf(z)` is more accurate than `1 - norm.cdf(z)` far in the tail, where the subtraction rounds to 0.
+- pytest collects any imported function whose name starts with `test_`, such as statsmodels' `test_proportions_2indep`, so import the module instead.
+
+**Next**
+- Remember `pooled=False` when the simulation code runs the naive analysis.
+
+## Week 1 summary
+
+Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.12 and 3.13, with `main` protected behind pull requests and green checks. Pre-registered the simulation study plan (docs/ademp.md) before any simulation code existed. Shipped the first statistical function, the two-proportion z-test, test first.
