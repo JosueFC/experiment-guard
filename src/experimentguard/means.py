@@ -18,6 +18,19 @@ def _as_sample(name: str, values: ArrayLike) -> np.ndarray:
     return arr
 
 
+def _degenerate_result(difference: float) -> ComparisonResult:
+    # The standard error is zero, so the test statistic is undefined.
+    return ComparisonResult(
+        method="welch",
+        statistic=math.nan,
+        df=math.nan,
+        difference=difference,
+        p_value=math.nan,
+        ci_lower=difference,
+        ci_upper=difference,
+    )
+
+
 def welch_ttest(
     control: ArrayLike,
     treatment: ArrayLike,
@@ -36,9 +49,11 @@ def welch_ttest(
     Returns:
         A frozen :class:`ComparisonResult` with ``method="welch"`` and the
         Welch-Satterthwaite degrees of freedom in ``df``. When the standard
-        error is zero (both samples constant), ``statistic``, ``df``, and
+        error is zero (both samples constant), ``statistic``, ``df`` and
         ``p_value`` are NaN and the confidence interval collapses to
-        ``difference``.
+        ``difference``. Constant samples are detected exactly (max equals
+        min), because floating-point rounding gives them a tiny non-zero
+        variance that would otherwise produce an enormous statistic.
 
     Raises:
         ValueError: If either input is not 1-dimensional, has fewer than 2
@@ -52,38 +67,35 @@ def welch_ttest(
     if not 0 < alpha < 1:
         raise ValueError(f"alpha must be between 0 and 1, got {alpha}")
 
-    # 2. Sample sizes and squared standard errors v = s^2 / n
+    # 2. Sample sizes and constant-arm checks
     n_c = ctrl.size
     n_t = trt.size
-    v_c = float(np.var(ctrl, ddof=1)) / n_c
-    v_t = float(np.var(trt, ddof=1)) / n_t
+    const_c = np.ptp(ctrl) == 0
+    const_t = np.ptp(trt) == 0
 
-    # 3. Difference (treatment - control), standard error, and t statistic
+    # 3. Difference (treatment - control)
     difference = float(np.mean(trt) - np.mean(ctrl))
-    se = math.sqrt(v_c + v_t)
+    if const_c and const_t:
+        return _degenerate_result(difference)
 
+    # 4. Squared standard errors v = s^2 / n, and the standard error
+    v_c = 0.0 if const_c else float(np.var(ctrl, ddof=1)) / n_c
+    v_t = 0.0 if const_t else float(np.var(trt, ddof=1)) / n_t
+    se = math.sqrt(v_c + v_t)
     if se == 0:
-        return ComparisonResult(
-            method="welch",
-            statistic=math.nan,
-            df=math.nan,
-            difference=difference,
-            p_value=math.nan,
-            ci_lower=difference,
-            ci_upper=difference,
-        )
+        # Not constant, but the variances underflowed to zero.
+        return _degenerate_result(difference)
 
     statistic = difference / se
 
-    # 4. Welch-Satterthwaite degrees of freedom
+    # 5. Welch-Satterthwaite degrees of freedom
     df = (v_c + v_t) ** 2 / (v_c**2 / (n_c - 1) + v_t**2 / (n_t - 1))
 
-    # 5. Two-sided p-value and (1 - alpha) confidence interval
+    # 6. Two-sided p-value and (1 - alpha) confidence interval
     # sf(x) = 1 - cdf(x), staying accurate far in the tail.
     p_value = float(2 * t.sf(abs(statistic), df=df))
     half_width = float(t.ppf(1 - alpha / 2, df=df)) * se
 
-    # 6. Return ComparisonResult
     return ComparisonResult(
         method="welch",
         statistic=statistic,

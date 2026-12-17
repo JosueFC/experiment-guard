@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 from scipy import stats
@@ -39,3 +41,15 @@ def test_matches_scipy():
     assert result.p_value == pytest.approx(ref.pvalue, abs=TOL, rel=0)
     assert result.ci_lower == pytest.approx(ci_ref.low, abs=TOL, rel=0)
     assert result.ci_upper == pytest.approx(ci_ref.high, abs=TOL, rel=0)
+
+
+def test_constant_samples_give_nan():
+    control = np.full(100, 19.99)
+    treatment = np.full(100, 29.99)
+
+    result = welch_ttest(control, treatment)
+
+    assert math.isnan(result.statistic)
+    assert math.isnan(result.df)
+    assert math.isnan(result.p_value)
+    assert result.difference == pytest.approx(10, abs=TOL, rel=0)
