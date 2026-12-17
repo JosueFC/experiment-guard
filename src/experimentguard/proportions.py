@@ -2,30 +2,10 @@
 
 import math
 import numbers
-from dataclasses import dataclass
 
 from scipy.stats import norm
 
-
-@dataclass(frozen=True, slots=True)
-class TwoProportionZTestResult:
-    """Result of :func:`two_proportion_ztest`.
-
-    Attributes:
-        difference: Observed difference in proportions, treatment minus control
-            (p1 - p0).
-        z: z statistic for H0: p1 = p0. NaN when the standard error is zero.
-        p_value: Two-sided p-value. NaN when the standard error is zero.
-        ci_lower: Lower bound of the unpooled Wald confidence interval for
-            p1 - p0.
-        ci_upper: Upper bound of the same interval.
-    """
-
-    difference: float
-    z: float
-    p_value: float
-    ci_lower: float
-    ci_upper: float
+from experimentguard.results import ComparisonResult
 
 
 def _check_count(name: str, value: object) -> int:
@@ -43,7 +23,7 @@ def two_proportion_ztest(
     total_treatment: int,
     alpha: float = 0.05,
     pooled: bool = True,
-) -> TwoProportionZTestResult:
+) -> ComparisonResult:
     """Two-sided z-test for the difference between two independent proportions.
 
     The estimand is p1 - p0, treatment minus control, as in docs/ademp.md.
@@ -61,8 +41,9 @@ def two_proportion_ztest(
             always uses the unpooled standard error.
 
     Returns:
-        A frozen :class:`TwoProportionZTestResult`. When the standard error is
-        zero (for example both arms at 0%), ``z`` and ``p_value`` are NaN.
+        A frozen :class:`ComparisonResult` with ``method="z"`` and ``df=None``.
+        When the standard error is zero (for example both arms at 0%),
+        ``statistic`` and ``p_value`` are NaN.
 
     Raises:
         ValueError: If a count is not an integer, a total is not positive, a
@@ -110,9 +91,11 @@ def two_proportion_ztest(
         p_value = float(2 * norm.sf(abs(z)))
 
     half_width = float(norm.ppf(1 - alpha / 2)) * se_unpooled
-    return TwoProportionZTestResult(
+    return ComparisonResult(
+        method="z",
+        statistic=z,
+        df=None,
         difference=difference,
-        z=z,
         p_value=p_value,
         ci_lower=difference - half_width,
         ci_upper=difference + half_width,
