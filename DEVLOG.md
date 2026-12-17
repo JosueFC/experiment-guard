@@ -93,3 +93,32 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - What is Student's actual Type I error in the 900/100, sd 10/30 A/A case?
 - Why not give the z-test `df=math.inf` instead of `None`?
 - Has `docs/week1-devlog` been merged into main?
+
+## 2026-12-17: Week 2, Day 1 (Day 6): Welch's t-test, part 2
+
+**Did**
+- Moved `two_proportion_ztest` onto `ComparisonResult` (`z` renamed to `statistic`, `method="z"`, `df=None`). Existing z-test tests changed only in how they read the field, with no expected value edited.
+- Implemented `welch_ttest` in `means.py` and exported it from the package: Welch-Satterthwaite df, t-based p-value and CI, treatment minus control.
+- Reference tests against `scipy.stats.ttest_ind(equal_var=False)` to 1e-10 on statistic, df, p-value and both CI bounds, in three cases: very unequal variances and sizes (900/100, sd 10/30), one constant arm, and tiny samples (n=5 and n=8) at alpha 0.05 and 0.01. The tiny-sample test also checks directly that the interval is wider than a normal-quantile one.
+- Added a symmetry test: swapping the arms negates the difference and statistic, leaves df and p unchanged, and swaps and negates the CI bounds.
+- Bug raised in review, then fixed by me with a failing test first: constant samples have a rounding-noise variance of about 1e-29, so the function returned t = 1.98e16, p = 0 and a confident CI. It now detects constant arms exactly with `np.ptp == 0` and returns NaN when both are constant. I decided that a single constant arm is still well-defined, because the other arm supplies the variance.
+- Full suite: 91 passing. Day 6 "Done when" met: three SciPy cases and one shared result type.
+
+**Learned**
+- A rename grep can't see field names stored as strings (`getattr(result, "z")`). The tests found it.
+- `slots=True` plus `frozen=True` turns an assignment to a non-existent field into a confusing `TypeError`, not a `FrozenInstanceError`.
+- `se == 0` is the wrong test for "no variance" in floating point.
+- Two implementations agreeing on the normal case doesn't cover the degenerate one, and a large-n test barely notices a normal quantile used in place of a t quantile. The n=5 and n=8 case catches it.
+- With an absolute tolerance, a test on a very small p-value can't fail. Use a relative tolerance there.
+- SciPy itself warns about catastrophic cancellation on nearly constant data, which confirms the bug class.
+
+**Open questions**
+- Student's actual Type I error in the 900/100, sd 10/30 A/A case (still to calculate).
+- `df=math.inf` for the z-test instead of `None`: argue for or against.
+- Should nearly constant (not exactly constant) samples be flagged?
+- Check whether pre-commit's cache is shared with filepulse (`echo $env:PRE_COMMIT_HOME`).
+
+**Next**
+1. A docstring for `ComparisonResult`, including that `difference` is treatment minus control.
+2. Input validation for `welch_ttest` (NaNs, `alpha`, empty input), with tests first.
+3. Day 7: absolute and relative uplift with delta-method intervals.

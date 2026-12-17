@@ -22,7 +22,7 @@ from scipy.stats import norm
 # collected by pytest as a test function.
 from statsmodels.stats import proportion as sm_prop
 
-from experimentguard import TwoProportionZTestResult, two_proportion_ztest
+from experimentguard import ComparisonResult, two_proportion_ztest
 
 TOL = 1e-10
 
@@ -54,7 +54,7 @@ def test_pooled_matches_statsmodels_proportions_ztest(x0, n0, x1, n1):
     # goes first to get p1 - p0.
     z_ref, p_ref = sm_prop.proportions_ztest([x1, x0], [n1, n0])
     result = run(x0, n0, x1, n1)
-    assert result.z == pytest.approx(z_ref, abs=TOL, rel=0)
+    assert result.statistic == pytest.approx(z_ref, abs=TOL, rel=0)
     assert result.p_value == pytest.approx(p_ref, abs=TOL, rel=0)
 
 
@@ -62,7 +62,7 @@ def test_pooled_matches_statsmodels_proportions_ztest(x0, n0, x1, n1):
 def test_unpooled_matches_statsmodels_wald_test(x0, n0, x1, n1):
     ref = sm_prop.test_proportions_2indep(x1, n1, x0, n0, method="wald", compare="diff")
     result = run(x0, n0, x1, n1, pooled=False)
-    assert result.z == pytest.approx(ref.statistic, abs=TOL, rel=0)
+    assert result.statistic == pytest.approx(ref.statistic, abs=TOL, rel=0)
     assert result.p_value == pytest.approx(ref.pvalue, abs=TOL, rel=0)
 
 
@@ -100,7 +100,7 @@ def test_hand_case_equal_n_unpooled():
     #        = (0.064210, 0.335790)
     result = run(40, 100, 60, 100, pooled=False)
     assert result.difference == pytest.approx(0.2, abs=TOL, rel=0)
-    assert result.z == pytest.approx(5 / math.sqrt(3), abs=TOL, rel=0)
+    assert result.statistic == pytest.approx(5 / math.sqrt(3), abs=TOL, rel=0)
     assert result.p_value == pytest.approx(0.003892417122778628, abs=TOL, rel=0)
     half_width = Z_975 * math.sqrt(0.0048)
     assert result.ci_lower == pytest.approx(0.2 - half_width, abs=TOL, rel=0)
@@ -117,7 +117,7 @@ def test_hand_case_equal_n_pooled():
     # p = 2 * (1 - Phi(2.828427125)) = 0.004677735
     # The CI does not change: it is always the unpooled Wald interval.
     result = run(40, 100, 60, 100)
-    assert result.z == pytest.approx(2 * math.sqrt(2), abs=TOL, rel=0)
+    assert result.statistic == pytest.approx(2 * math.sqrt(2), abs=TOL, rel=0)
     assert result.p_value == pytest.approx(0.0046777349810472576, abs=TOL, rel=0)
     half_width = Z_975 * math.sqrt(0.0048)
     assert result.ci_lower == pytest.approx(0.2 - half_width, abs=TOL, rel=0)
@@ -136,12 +136,14 @@ def test_hand_case_unequal_n():
     #   z = 0.1 / 0.076594169 = 1.305582420
     unpooled = run(10, 50, 30, 100, pooled=False)
     assert unpooled.difference == pytest.approx(0.1, abs=TOL, rel=0)
-    assert unpooled.z == pytest.approx(0.1 / math.sqrt(0.0053), abs=TOL, rel=0)
+    assert unpooled.statistic == pytest.approx(0.1 / math.sqrt(0.0053), abs=TOL, rel=0)
     assert unpooled.ci_lower == pytest.approx(-0.042688, abs=1e-6, rel=0)
     assert unpooled.ci_upper == pytest.approx(0.242688, abs=1e-6, rel=0)
 
     pooled = run(10, 50, 30, 100)
-    assert pooled.z == pytest.approx(0.1 / math.sqrt(132 / 22500), abs=TOL, rel=0)
+    assert pooled.statistic == pytest.approx(
+        0.1 / math.sqrt(132 / 22500), abs=TOL, rel=0
+    )
     assert pooled.p_value == pytest.approx(
         2 * norm.sf(0.1 / math.sqrt(132 / 22500)), abs=TOL, rel=0
     )
@@ -154,7 +156,7 @@ def test_hand_case_no_difference():
     # 95% CI = 0 +/- 1.959964 * 0.064807 = (-0.127020, 0.127020)
     result = run(30, 100, 30, 100)
     assert result.difference == 0
-    assert result.z == 0
+    assert result.statistic == 0
     assert result.p_value == pytest.approx(1.0, abs=TOL, rel=0)
     assert result.ci_lower == pytest.approx(-0.127020, abs=1e-6, rel=0)
     assert result.ci_upper == pytest.approx(0.127020, abs=1e-6, rel=0)
@@ -164,7 +166,7 @@ def test_negative_effect_gives_negative_z():
     # Swapping the arms of the first hand case flips every sign.
     result = run(60, 100, 40, 100, pooled=False)
     assert result.difference == pytest.approx(-0.2, abs=TOL, rel=0)
-    assert result.z == pytest.approx(-5 / math.sqrt(3), abs=TOL, rel=0)
+    assert result.statistic == pytest.approx(-5 / math.sqrt(3), abs=TOL, rel=0)
     assert result.p_value == pytest.approx(0.003892417122778628, abs=TOL, rel=0)
 
 
@@ -175,7 +177,7 @@ def test_zero_standard_error_gives_nan_z_and_p(pooled):
     # simulation run (docs/ademp.md counts non-finite estimates instead).
     result = run(0, 100, 0, 100, pooled=pooled)
     assert result.difference == 0
-    assert math.isnan(result.z)
+    assert math.isnan(result.statistic)
     assert math.isnan(result.p_value)
     assert result.ci_lower == 0
     assert result.ci_upper == 0
@@ -186,22 +188,22 @@ def test_zero_standard_error_gives_nan_z_and_p(pooled):
 
 def test_result_is_frozen_dataclass():
     result = run(40, 100, 60, 100)
-    assert isinstance(result, TwoProportionZTestResult)
+    assert isinstance(result, ComparisonResult)
     assert dataclasses.is_dataclass(result)
     with pytest.raises(dataclasses.FrozenInstanceError):
-        result.z = 0.0
+        result.statistic = 0.0
 
 
 def test_result_fields_are_plain_floats():
     result = run(40, 100, 60, 100)
-    for field in ("difference", "z", "p_value", "ci_lower", "ci_upper"):
+    for field in ("difference", "statistic", "p_value", "ci_lower", "ci_upper"):
         assert type(getattr(result, field)) is float, field
 
 
 def test_accepts_numpy_integers():
     # Simulations draw counts with numpy, so numpy integers must work.
     result = run(np.int64(40), np.int64(100), np.int64(60), np.int64(100))
-    assert result.z == pytest.approx(2 * math.sqrt(2), abs=TOL, rel=0)
+    assert result.statistic == pytest.approx(2 * math.sqrt(2), abs=TOL, rel=0)
 
 
 def test_arguments_are_keyword_only():
