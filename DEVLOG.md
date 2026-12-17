@@ -71,3 +71,25 @@
 ## Week 1 summary
 
 Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.12 and 3.13, with `main` protected behind pull requests and green checks. Pre-registered the simulation study plan (docs/ademp.md) before any simulation code existed. Shipped the first statistical function, the two-proportion z-test, test first.
+
+## 2026-12-16: Week 2, Day 1 (Day 6): Welch's t-test, part 1
+
+**Did**
+- Added `ComparisonResult`, a frozen, slotted result type to be shared by the z-test and Welch's t-test.
+- Enforced the invariant "df is None iff method is z" in `__post_init__`, with tests for all four method/df combinations.
+- Full suite: 85 passing (81 existing + 4 new). Commit `1a2c5f6`.
+
+**Learned**
+- Pooling variances makes Student's t anti-conservative when the smaller arm is noisier, and conservative when the larger arm is.
+- One dataclass with optional `df` is simple but permits invalid states, so the invariant needs runtime validation. Move to subclasses if test-specific fields multiply.
+- `pre-commit run --all-files` only checks files git tracks, so new files need staging first.
+
+**Next**
+1. Move `two_proportion_ztest` onto `ComparisonResult` without changing any expected values.
+2. Write `tests/test_welch.py` against `scipy.stats.ttest_ind(equal_var=False)`.
+3. Implement `welch_ttest`, including Welch-Satterthwaite df and the CI.
+
+**Open questions**
+- What is Student's actual Type I error in the 900/100, sd 10/30 A/A case?
+- Why not give the z-test `df=math.inf` instead of `None`?
+- Has `docs/week1-devlog` been merged into main?
