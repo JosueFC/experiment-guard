@@ -53,3 +53,21 @@ def test_constant_samples_give_nan():
     assert math.isnan(result.df)
     assert math.isnan(result.p_value)
     assert result.difference == pytest.approx(10, abs=TOL, rel=0)
+
+
+@pytest.mark.filterwarnings("ignore:Precision loss occurred:RuntimeWarning")
+def test_one_constant_sample_matches_scipy():
+    rng = np.random.default_rng(42)
+    control = np.full(50, 19.99)
+    treatment = rng.normal(25, 5, 80)
+
+    ref = stats.ttest_ind(treatment, control, equal_var=False)
+    ci_ref = ref.confidence_interval(confidence_level=0.95)
+    result = welch_ttest(control, treatment)
+
+    assert math.isfinite(result.statistic)
+    assert result.statistic == pytest.approx(ref.statistic, abs=TOL, rel=0)
+    assert result.df == pytest.approx(ref.df, abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(ref.pvalue, rel=1e-9)
+    assert result.ci_lower == pytest.approx(ci_ref.low, abs=TOL, rel=0)
+    assert result.ci_upper == pytest.approx(ci_ref.high, abs=TOL, rel=0)
