@@ -179,3 +179,36 @@ To push the current branch and set the remote as upstream, use
 
 To have this happen automatically for branches without a tracking
 upstream, see 'push.autoSetupRemote' in 'git help config'.
+
+## Day 9 – Power and sample size
+
+**Done**
+- Added `sample_size_two_proportions(*, baseline_rate, relative_mde, alpha, power) -> int` in `power.py`, exported from the package, with a private `_sample_size_exact` helper.
+- Closed form for equal groups, two-sided: `n = [z_{1-α/2}·√(2p̄(1−p̄)) + z_power·√(p1q1 + p2q2)]² / (p2 − p1)²`, rounded up with `math.ceil`.
+- 35 tests in `test_power.py`; full suite 198 passed.
+
+**Results against "Done when"**
+- Reference case (10% baseline, 20% relative MDE, α = 0.05, power = 0.80): exact 3,840.85 → **3,841** per group.
+- Difference from statsmodels is explained in the docstring and pinned by two tests.
+
+**What I learned**
+- [YOUR SENTENCE: why the critical-value term uses the pooled variance and the power term the unpooled one.]
+- Which variant gives 3,841: pooled H0 + unpooled H1 (3,840.85). All-unpooled gives 3,838.10 (3,839); all-pooled 3,842.03 (3,843); Cohen's h formula 3,834.61.
+- The pooled H0 variance exceeds the unpooled one by exactly (p2 − p1)²/2, which accounts for about 2.75 of the 6.25 gap to statsmodels at the reference case; the rest is the arcsine approximation.
+- statsmodels `NormalIndPower` (Cohen's h) is 0.04–0.20% below this formula at 20% relative MDE for baselines of 1–50%, and diverges for large jumps (0.01 → 0.05: +13.8%; 0.80 → 0.96: +11.4%). The 0.5% tolerance only describes the regime I measured; a separate test records the divergence.
+- `0.10 * (1 + 1e-20)` equals `0.10` in floating point, so δ = 0 and the function would raise `ZeroDivisionError`; it now raises a `ValueError` ("relative_mde is too small").
+- Mutation check (dropping the factor 2 in `2·p̄(1−p̄)`): 9 failed, 26 passed. Reference, rounding, statsmodels and large-jump tests failed; symmetry, monotonicity and validation tests still passed, so they cannot catch a wrong coefficient. The independent anchors (3,841 and statsmodels) are what do.
+- The export commit said "nothing to commit" because I had not edited `__init__.py`. The suite imports from `experimentguard.power`, so it passed without the export.
+
+**Decisions**
+- Relative MDE only, positive only (no decreases), equal group sizes, two-sided. Raises `ValueError` if `baseline_rate * (1 + relative_mde) >= 1`.
+- Keyword-only arguments, consistent with the rest of the project.
+
+**Leftovers**
+- A public-API test (every name in `__all__` importable from the package).
+- Record the statsmodels version used for the comparison.
+- Optional: `power_two_proportions(n, ...)` for a round-trip test; unequal allocation; one-sided tests.
+- Earlier list: docstrings for `ComparisonResult` and `proportion_lift`, module docstrings in `proportions.py` and `means.py`, `welch_ttest` input validation, `PRE_COMMIT_HOME`, BCa and a bootstrap coverage simulation.
+
+**Next**
+- Day 10.
