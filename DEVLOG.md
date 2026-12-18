@@ -149,3 +149,33 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Day 8 - Bootstrap intervals
+
+ git add DEVLOG.md
+>> git commit -m "docs: add day 8 devlog entry"
+>> git push
+[WARNING] Unstaged files detected.
+[INFO] Stashing unstaged files to C:\Users\Josue\SaaS_Projects\filepulse\.pre-commit-cache\patch1797569174-55844.
+trim trailing whitespace.............................(no files to check)Skipped
+fix end of files.....................................(no files to check)Skipped
+check yaml...........................................(no files to check)Skipped
+check toml...........................................(no files to check)Skipped
+check for added large files..........................(no files to check)Skipped
+check for merge conflicts............................(no files to check)Skipped
+ruff check...........................................(no files to check)Skipped
+ruff format..........................................(no files to check)Skipped
+[INFO] Restored changes from C:\Users\Josue\SaaS_Projects\filepulse\.pre-commit-cache\patch1797569174-55844.
+On branch feat/day08-bootstrap
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+        modified:   CHANGELOG.md
+        modified:   src/experimentguard/__init__.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+fatal: The current branch feat/day08-bootstrap has no upstream branch.
+To push the current branch and set the remote as upstream, use
+
+    git push --set-upstream origin feat/day08-bootstrap
+
+To have this happen automatically for branches without a tracking
+upstream, see 'push.autoSetupRemote' in 'git help config'.
