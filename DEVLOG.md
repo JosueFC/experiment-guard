@@ -122,3 +122,30 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 1. A docstring for `ComparisonResult`, including that `difference` is treatment minus control.
 2. Input validation for `welch_ttest` (NaNs, `alpha`, empty input), with tests first.
 3. Day 7: absolute and relative uplift with delta-method intervals.
+
+## Day 7 – Absolute and relative uplift
+
+**Done**
+- Added `proportion_lift` and `LiftResult` in `uplift.py`, exported from the package.
+- Absolute lift (p1 − p0) with an unpooled Wald interval, written independently of `two_proportion_ztest` so the agreement test is not circular.
+- Relative lift (R − 1) with two intervals: linear delta method (`R ± z·R·SE_log`) and Katz log interval (`exp(ln R ± z·SE_log) − 1`, default).
+- Extracted `_validation.py` (shared count/alpha checks); proved the refactor with a mutation check (4 failures when the message was changed, 91 tests green before and after).
+- 36 tests in `test_uplift.py`; full suite 127 passed.
+
+**What I learned**
+- The delta method for a ratio fails when the control count is small: the SE of R grows like 1/√x0, the ratio is skewed, and a symmetric interval can fall below −100%.
+- In my simulation (n=1000/arm, p0=0.005 → p1=0.015, 200,000 reps), delta coverage was 0.923 and Katz 0.970; the delta lower bound was below −1 in 57.6% of reps. At p0=0.4 both were ~0.950.
+- The bootstrap disagrees with both intervals at 5/1000 vs 15/1000, so a larger sample size is the real fix, not a better formula.
+- Mutation check on the Katz lower bound (dropping `- 1`): exactly the 2 tests that pin its value failed.
+
+**Decisions**
+- `relative_se` is the delta-method SE (`R·SE_log`) for both methods; the Katz interval is built from `SE_log`, so it cannot be rebuilt as `lift ± z·relative_se`.
+- `x0 == 0`: relative fields are NaN (0 denominator). `x1 == 0`: relative lift −1.0 with NaN SE/interval.
+- Absolute interval with both arms at 0 successes is degenerate [0, 0] (known Wald weakness; not fixing today).
+
+**Leftovers**
+- Docstring for `proportion_lift` / `ComparisonResult`; fix "Tests for…" module docstrings in `proportions.py` and `means.py`.
+- `welch_ttest` input validation (NaN, alpha, empty) with tests first.
+
+**Next**
+- Day 8 - Bootstrap intervals
