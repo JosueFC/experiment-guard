@@ -192,7 +192,7 @@ upstream, see 'push.autoSetupRemote' in 'git help config'.
 - Difference from statsmodels is explained in the docstring and pinned by two tests.
 
 **What I learned**
-- [YOUR SENTENCE: why the critical-value term uses the pooled variance and the power term the unpooled one.]
+- The critical-value term sets the rejection cutoff under the null hypothesis, where both arms are assumed to share one rate, so it uses the pooled variance. The power term measures how often the observed difference clears that cutoff under the alternative hypothesis, where the arms actually have different rates, so it uses the unpooled variance. Each term simply matches the variance of the hypothesis it describes.
 - Which variant gives 3,841: pooled H0 + unpooled H1 (3,840.85). All-unpooled gives 3,838.10 (3,839); all-pooled 3,842.03 (3,843); Cohen's h formula 3,834.61.
 - The pooled H0 variance exceeds the unpooled one by exactly (p2 − p1)²/2, which accounts for about 2.75 of the 6.25 gap to statsmodels at the reference case; the rest is the arcsine approximation.
 - statsmodels `NormalIndPower` (Cohen's h) is 0.04–0.20% below this formula at 20% relative MDE for baselines of 1–50%, and diverges for large jumps (0.01 → 0.05: +13.8%; 0.80 → 0.96: +11.4%). The 0.5% tolerance only describes the regime I measured; a separate test records the divergence.
