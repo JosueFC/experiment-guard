@@ -1,0 +1,258 @@
+"""Tests for simulated binary A/B experiments."""
+
+import dataclasses
+import math
+
+import numpy as np
+import pytest
+
+from experimentguard.power import sample_size_two_proportions
+from experimentguard.proportions import two_proportion_ztest
+from experimentguard.simulate import SimulatedExperiment, simulate_binary_experiment
+
+# Contract for src/experimentguard/simulate.py:
+#   @dataclass(frozen=True, slots=True)
+#   class SimulatedExperiment:
+#       successes_control: int
+#       total_control: int
+#       successes_treatment: int
+#       total_treatment: int
+#
+#   simulate_binary_experiment(
+#       *,
+#       baseline_rate: float,
+#       relative_lift: float,
+#       n_control: int,
+#       n_treatment: int,
+#       seed: int | np.random.Generator | None = None,
+#   ) -> SimulatedExperiment
+#
+#   treatment_rate = baseline_rate * (1 + relative_lift); valid range is
+#   0 < treatment_rate <= 1 (relative_lift <= -1 or treatment_rate > 1 raises).
+#   Counts and totals are plain Python ints (not NumPy integers).
+#
+#   Draw order is part of what a seed means: the control count is drawn first
+#   (rng.binomial(n_control, baseline_rate)), then the treatment count. Changing
+#   the order or the method changes every fixed-seed result.
+#
+#   Error messages (matched as regular expressions below):
+#       "baseline_rate must be between 0 and 1"
+#       "relative_lift must be greater than -1"   (also for nan and inf, e.g.
+#           "relative_lift must be greater than -1 and finite": inf > -1 is true,
+#           so it needs its own finiteness check with this wording)
+#       "target rate ... must be at most 1"        (treatment_rate > 1)
+#       "n_control must be a positive integer", "n_treatment must be a positive
+#           integer" (zero, negative, float and bool all raise)
+
+BASE = {
+    "baseline_rate": 0.10,
+    "relative_lift": 0.20,
+    "n_control": 1_000,
+    "n_treatment": 1_200,
+}
+
+
+# --- Seeding behavior --------------------------------------------------------
+
+
+def test_same_int_seed_gives_identical_experiment():
+    first = simulate_binary_experiment(**BASE, seed=42)
+    second = simulate_binary_experiment(**BASE, seed=42)
+
+    assert isinstance(first, SimulatedExperiment)
+    assert dataclasses.is_dataclass(first)
+    assert first == second
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        first.successes_control = 0  # type: ignore[misc]
+
+
+def test_reusing_generator_advances_stream():
+    rng = np.random.default_rng(42)
+
+    first = simulate_binary_experiment(**BASE, seed=rng)
+    second = simulate_binary_experiment(**BASE, seed=rng)
+
+    assert first.total_control == second.total_control == BASE["n_control"]
+    assert first.total_treatment == second.total_treatment == BASE["n_treatment"]
+    assert (first.successes_control, first.successes_treatment) != (
+        second.successes_control,
+        second.successes_treatment,
+    )
+
+
+def test_different_seeds_give_different_experiments():
+    # The only test that fails if an int seed is ignored: the same-seed test
+    # passes trivially when every call uses one fixed seed. Seeds 42 and 43 were
+    # picked once; the chance of a coincidental match is about 0.07%.
+    first = simulate_binary_experiment(**BASE, seed=42)
+    second = simulate_binary_experiment(**BASE, seed=43)
+
+    assert first.total_control == second.total_control == BASE["n_control"]
+    assert first.total_treatment == second.total_treatment == BASE["n_treatment"]
+    assert (first.successes_control, first.successes_treatment) != (
+        second.successes_control,
+        second.successes_treatment,
+    )
+
+
+# --- Output contract and types -----------------------------------------------
+
+
+def test_counts_are_plain_ints_in_bounds_and_feed_ztest():
+    exp = simulate_binary_experiment(**BASE, seed=42)
+
+    for value in dataclasses.asdict(exp).values():
+        assert type(value) is int
+
+    assert exp.total_control == BASE["n_control"]
+    assert exp.total_treatment == BASE["n_treatment"]
+    assert 0 <= exp.successes_control <= exp.total_control
+    assert 0 <= exp.successes_treatment <= exp.total_treatment
+
+    # Field names must match two_proportion_ztest directly.
+    res = two_proportion_ztest(**dataclasses.asdict(exp), alpha=0.05)
+    assert 0.0 <= res.p_value <= 1.0
+
+
+def test_target_rate_of_exactly_one_is_valid():
+    exp = simulate_binary_experiment(
+        baseline_rate=0.50,
+        relative_lift=1.0,
+        n_control=100,
+        n_treatment=100,
+        seed=42,
+    )
+
+    assert exp.successes_treatment == 100
+    assert 0 <= exp.successes_control <= 100
+
+
+# --- Large-n accuracy check --------------------------------------------------
+
+
+def test_large_n_observed_rates_within_5_se():
+    # At n = 1,000,000: SE(0.10) = 0.000300, SE(0.12) = 0.000325.
+    # 5 SE gives P(|Z| > 5) = 5.7e-7 per arm (~1.15e-6 combined), while
+    # additive lift (0.30) is ~554 SE away and swapped/zero lift is >60 SE away.
+    n = 1_000_000
+    p0 = 0.10
+    relative_lift = 0.20
+    p1 = p0 * (1 + relative_lift)
+
+    exp = simulate_binary_experiment(
+        baseline_rate=p0,
+        relative_lift=relative_lift,
+        n_control=n,
+        n_treatment=n,
+        seed=42,
+    )
+
+    se0 = math.sqrt(p0 * (1 - p0) / n)
+    se1 = math.sqrt(p1 * (1 - p1) / n)
+    obs0 = exp.successes_control / exp.total_control
+    obs1 = exp.successes_treatment / exp.total_treatment
+
+    assert obs0 == pytest.approx(p0, abs=5 * se0, rel=0)
+    assert obs1 == pytest.approx(p1, abs=5 * se1, rel=0)
+
+
+# --- Invalid input -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"baseline_rate": 0.0}, "baseline_rate must be between 0 and 1"),
+        ({"baseline_rate": 1.0}, "baseline_rate must be between 0 and 1"),
+        ({"baseline_rate": -0.1}, "baseline_rate must be between 0 and 1"),
+        ({"baseline_rate": 1.2}, "baseline_rate must be between 0 and 1"),
+        ({"baseline_rate": math.nan}, "baseline_rate must be between 0 and 1"),
+        ({"relative_lift": -1.0}, "relative_lift must be greater than -1"),
+        ({"relative_lift": -1.5}, "relative_lift must be greater than -1"),
+        ({"relative_lift": math.nan}, "relative_lift must be greater than -1"),
+        ({"relative_lift": math.inf}, "relative_lift must be greater than -1"),
+        ({"baseline_rate": 0.9, "relative_lift": 0.2}, "target rate"),
+        ({"baseline_rate": 0.5, "relative_lift": 1.1}, "target rate"),
+        ({"n_control": 0}, "n_control must be a positive integer"),
+        ({"n_control": -50}, "n_control must be a positive integer"),
+        ({"n_control": 100.0}, "n_control must be a positive integer"),
+        ({"n_control": True}, "n_control must be a positive integer"),
+        ({"n_treatment": 0}, "n_treatment must be a positive integer"),
+        ({"n_treatment": -50}, "n_treatment must be a positive integer"),
+        ({"n_treatment": 100.5}, "n_treatment must be a positive integer"),
+        ({"n_treatment": False}, "n_treatment must be a positive integer"),
+    ],
+)
+def test_invalid_input_raises(override, message):
+    with pytest.raises(ValueError, match=message):
+        simulate_binary_experiment(**{**BASE, **override}, seed=0)
+
+
+# --- Simulation checks against the z-test and power calculator ---------------
+
+
+def test_aa_false_positive_rate_within_2_mcse():
+    # N = 10,000, alpha = 0.05 -> MCSE = sqrt(0.05 * 0.95 / 10_000) = 0.002179.
+    # 5% +/- 2 MCSE = [0.045641, 0.054359] (457 to 543 rejections).
+    # The pooled z-test's exact size here is 0.0499 (enumerating both binomials),
+    # so a random seed lands inside the band about 95.4% of the time.
+    # Seed fixed once prior to running; deterministic regression guard. If it ever
+    # fails, do not re-seed until it passes: run ~20 other seeds in a throwaway
+    # script. About 19 in the band means the simulator is fine and this seed was
+    # the unlucky 4.6%; many outside means a real bug.
+    n_sims = 10_000
+    alpha = 0.05
+    mcse = math.sqrt(alpha * (1 - alpha) / n_sims)
+    rng = np.random.default_rng(42)
+
+    rejections = 0
+    for _ in range(n_sims):
+        exp = simulate_binary_experiment(
+            baseline_rate=0.10,
+            relative_lift=0.0,
+            n_control=1_000,
+            n_treatment=1_000,
+            seed=rng,
+        )
+        res = two_proportion_ztest(**dataclasses.asdict(exp), alpha=alpha)
+        rejections += res.p_value < alpha
+
+    rejection_rate = rejections / n_sims
+    assert rejection_rate == pytest.approx(alpha, abs=2 * mcse, rel=0)
+
+
+def test_power_matches_sample_size_calculator():
+    # Stretch: Day 9 gives n = 3841 per arm for p0 = 0.10, +20% relative lift,
+    # alpha = 0.05, power = 0.80. Achieved power at n = 3841 is 0.80002 by the
+    # normal approximation and 0.8006 exactly (enumerating both binomials).
+    # N = 10,000, power = 0.80 -> MCSE = sqrt(0.80 * 0.20 / 10_000) = 0.004.
+    # 0.80 +/- 2 MCSE = [0.792, 0.808]; a random seed lands inside about 95.4% of
+    # the time. Seed fixed once prior to running; same re-seeding rule as above.
+    n_sims = 10_000
+    alpha = 0.05
+    target_power = 0.80
+    n_arm = sample_size_two_proportions(
+        baseline_rate=0.10,
+        relative_mde=0.20,
+        alpha=alpha,
+        power=target_power,
+    )
+    assert n_arm == 3841
+
+    mcse = math.sqrt(target_power * (1 - target_power) / n_sims)
+    rng = np.random.default_rng(42)
+
+    rejections = 0
+    for _ in range(n_sims):
+        exp = simulate_binary_experiment(
+            baseline_rate=0.10,
+            relative_lift=0.20,
+            n_control=n_arm,
+            n_treatment=n_arm,
+            seed=rng,
+        )
+        res = two_proportion_ztest(**dataclasses.asdict(exp), alpha=alpha)
+        rejections += res.p_value < alpha
+
+    rejection_rate = rejections / n_sims
+    assert rejection_rate == pytest.approx(target_power, abs=2 * mcse, rel=0)
