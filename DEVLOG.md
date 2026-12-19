@@ -150,35 +150,25 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Day 8 - Bootstrap intervals
 
- git add DEVLOG.md
->> git commit -m "docs: add day 8 devlog entry"
->> git push
-[WARNING] Unstaged files detected.
-[INFO] Stashing unstaged files to C:\Users\Josue\SaaS_Projects\filepulse\.pre-commit-cache\patch1797569174-55844.
-trim trailing whitespace.............................(no files to check)Skipped
-fix end of files.....................................(no files to check)Skipped
-check yaml...........................................(no files to check)Skipped
-check toml...........................................(no files to check)Skipped
-check for added large files..........................(no files to check)Skipped
-check for merge conflicts............................(no files to check)Skipped
-ruff check...........................................(no files to check)Skipped
-ruff format..........................................(no files to check)Skipped
-[INFO] Restored changes from C:\Users\Josue\SaaS_Projects\filepulse\.pre-commit-cache\patch1797569174-55844.
-On branch feat/day08-bootstrap
-Changes not staged for commit:
-  (use "git add <file>..." to update what will be committed)
-  (use "git restore <file>..." to discard changes in working directory)
-        modified:   CHANGELOG.md
-        modified:   src/experimentguard/__init__.py
+## Day 8 – Bootstrap intervals
 
-no changes added to commit (use "git add" and/or "git commit -a")
-fatal: The current branch feat/day08-bootstrap has no upstream branch.
-To push the current branch and set the remote as upstream, use
+**Done**
+- Added `bootstrap_diff_means` in `bootstrap.py` with a frozen `BootstrapResult`: a percentile bootstrap interval for the difference in means, driven by a seeded `np.random.Generator`. Exported from the package.
+- Resampling is done in chunks (`_CHUNK_ELEMENTS`) so memory stays bounded for large samples.
+- Full suite 163 passed.
 
-    git push --set-upstream origin feat/day08-bootstrap
+**Results against "Done when"**
+- Same seed gives the same interval.
+- 10,000 resamples on 10,000 rows: 2.46 s on the first run, then 1.29 to 1.57 s.
 
-To have this happen automatically for branches without a tracking
-upstream, see 'push.autoSetupRemote' in 'git help config'.
+**What I learned**
+- Prefer BCa over the percentile interval when the sampling distribution is skewed or biased—small samples, heavy-tailed metrics, or ratios with a noisy denominator like Day 7's `5/1000` vs. `15/1000` lift—or when the standard error shifts with the parameter; for large-sample differences of means the two usually nearly coincide, so the extra jackknife pass rarely pays off.
+- `np.random.default_rng` builds a fresh Generator from an int and passes an existing Generator through unchanged, so a seed passed inside a loop repeats the same draw. This is the trap I reused on Day 10.
+- Mutation check: 2 failed, 34 passed.
+- Index arrays of dtype `int32` were about 10% faster than `int64`, but they tie fixed-seed results to the dtype, so I dropped the change.
+
+**Leftovers**
+- BCa interval and a bootstrap coverage simulation.
 
 ## Day 9 – Power and sample size
 
