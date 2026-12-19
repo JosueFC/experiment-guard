@@ -202,3 +202,38 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Day 10.
+
+## Day 10 – Simulator core and release v0.1.0
+
+**Done**
+- Added `simulate_binary_experiment(*, baseline_rate, relative_lift, n_control, n_treatment, seed)` in `simulate.py`, returning a frozen `SimulatedExperiment` (aggregate counts from `rng.binomial`, plain `int` fields that feed `two_proportion_ztest` directly). Exported from the package.
+- 27 tests in `test_simulate.py`; full suite 225 passed.
+- `CHANGELOG.md` now has a `[0.1.0]` section covering Days 1 to 10; `pyproject.toml`, `__version__` and `test_version.py` all say 0.1.0; `uv build` produces the sdist and wheel, and the wheel lists all modules including `simulate.py`.
+- Repaired `DEVLOG.md`: removed a pasted terminal session and restored the missing Day 8 entry.
+
+**Results against "Done when"**
+- A/A rejection rate over 10,000 runs (seed 42, n = 1,000 per arm, p = 0.10): **0.0521**, inside 5% +/- 2 MCSE = [0.0456, 0.0544]. The test is in the suite.
+- Stretch: power at n = 3,841 per arm (the Day 9 reference case): **0.799**, inside 0.80 +/- 2 MCSE = [0.792, 0.808].
+- `v0.1.0` tag and GitHub Release: created from `main` after this PR was merged.
+
+**What I learned**
+- A "within 2 MCSE" band (MCSE = √(0.05·0.95/10,000) ≈ 0.00218) is roughly a 95% check, so a valid z-test still fails it about 4.6% of the time on a fresh random seed; fixing the seed turns it into a deterministic regression guard rather than proof.
+- The seed contract matters more than the simulator. `default_rng(42)` inside a loop repeats the same draw, so the A/A rate came out exactly 0.0 and the power rate exactly 1.0 under that mutation. One Generator is built before the loop and passed as `seed=rng`.
+- Mutation check 1 (hard-coded `default_rng(42)`): 3 failed, 23 passed. The same-int-seed test stayed green, which exposed a gap: nothing checked that different int seeds differ. I added that test; mutation check 2 gave 4 failed, 23 passed.
+- `inf > -1` is true, so `relative_lift` needs its own finiteness check.
+- Seeds were fixed once before running, with a written rule: if a fixed-seed test ever fails, do not re-seed; run about 20 other seeds to tell an unlucky seed from a bug.
+- A scratch file left in `src/experimentguard/` would have shipped in the wheel. Scratch files live outside the package, and scripts run with `uv run python`.
+
+**Decisions**
+- The simulator returns aggregate counts, not rows. That is enough for the z-test but not for CUPED, sequential tests or bootstrap on arrays, which will need a row-level simulator.
+- `relative_lift` parameterisation, consistent with Day 9's `relative_mde`. A target rate of exactly 1 is valid.
+
+**Leftovers**
+- A public-API test (every name in `__all__` importable from the package).
+- Record the statsmodels version used for the comparison.
+- Move the shared positive-integer check into `_validation.py` (bootstrap `n_resamples` and simulate `n_*`).
+- Check why the wheel `METADATA` is only 348 bytes (README may not be set as the package description).
+- Earlier list: docstrings for `ComparisonResult` and `proportion_lift`, module docstrings in `proportions.py` and `means.py`, `welch_ttest` input validation, `PRE_COMMIT_HOME`, BCa and a bootstrap coverage simulation.
+
+**Next**
+- Day 11.
