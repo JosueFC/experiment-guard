@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-19
+
 ### Added
 - GitHub Actions CI running ruff and pytest on Python 3.12 and 3.13.
 - Ruff, pytest and pre-commit tooling.
 - Smoke test for the package version.
 - `two_proportion_ztest`: two-sided z-test for the difference between two proportions (pooled by default, unpooled Wald CI).
+- `welch_ttest`: Welch's t-test for the difference between two means, returning the shared `ComparisonResult`.
+- `proportion_lift`: absolute and relative uplift with confidence intervals, returning `LiftResult`.
+- `bootstrap_diff_means`: percentile bootstrap interval for the difference in means, reproducible with a seed, returning `BootstrapResult`.
+- `sample_size_two_proportions`: per-group sample size for a two-proportion test from a baseline rate and a relative minimum detectable effect.
+- `simulate_binary_experiment` and `SimulatedExperiment`: seeded simulator for binary-outcome experiments with a known true relative lift, validated by a 10,000-run A/A test (rejection rate within 5% ± 2 Monte Carlo standard errors) and a power check against the sample-size calculator.
+
+[Unreleased]: https://github.com/JosueFC/experiment-guard/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/JosueFC/experiment-guard/releases/tag/v0.1.0
