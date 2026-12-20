@@ -170,6 +170,9 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Leftovers**
 - BCa interval and a bootstrap coverage simulation.
 
+**Next**
+- Day 9 - Power and sample size
+
 ## Day 9 – Power and sample size
 
 **Done**
