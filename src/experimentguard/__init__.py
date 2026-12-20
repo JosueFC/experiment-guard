@@ -3,6 +3,7 @@ from experimentguard.means import welch_ttest
 from experimentguard.power import sample_size_two_proportions
 from experimentguard.proportions import two_proportion_ztest
 from experimentguard.results import ComparisonResult
+from experimentguard.simulate import SimulatedExperiment, simulate_binary_experiment
 from experimentguard.uplift import LiftResult, proportion_lift
 
 __version__ = "0.1.0"
@@ -11,10 +12,12 @@ __all__ = [
     "BootstrapResult",
     "ComparisonResult",
     "LiftResult",
+    "SimulatedExperiment",
     "__version__",
     "bootstrap_diff_means",
     "proportion_lift",
     "sample_size_two_proportions",
+    "simulate_binary_experiment",
     "two_proportion_ztest",
     "welch_ttest",
 ]

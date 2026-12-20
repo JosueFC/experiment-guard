@@ -150,35 +150,25 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Day 8 - Bootstrap intervals
 
- git add DEVLOG.md
->> git commit -m "docs: add day 8 devlog entry"
->> git push
-[WARNING] Unstaged files detected.
-[INFO] Stashing unstaged files to C:\Users\Josue\SaaS_Projects\filepulse\.pre-commit-cache\patch1797569174-55844.
-trim trailing whitespace.............................(no files to check)Skipped
-fix end of files.....................................(no files to check)Skipped
-check yaml...........................................(no files to check)Skipped
-check toml...........................................(no files to check)Skipped
-check for added large files..........................(no files to check)Skipped
-check for merge conflicts............................(no files to check)Skipped
-ruff check...........................................(no files to check)Skipped
-ruff format..........................................(no files to check)Skipped
-[INFO] Restored changes from C:\Users\Josue\SaaS_Projects\filepulse\.pre-commit-cache\patch1797569174-55844.
-On branch feat/day08-bootstrap
-Changes not staged for commit:
-  (use "git add <file>..." to update what will be committed)
-  (use "git restore <file>..." to discard changes in working directory)
-        modified:   CHANGELOG.md
-        modified:   src/experimentguard/__init__.py
+## Day 8 – Bootstrap intervals
 
-no changes added to commit (use "git add" and/or "git commit -a")
-fatal: The current branch feat/day08-bootstrap has no upstream branch.
-To push the current branch and set the remote as upstream, use
+**Done**
+- Added `bootstrap_diff_means` in `bootstrap.py` with a frozen `BootstrapResult`: a percentile bootstrap interval for the difference in means, driven by a seeded `np.random.Generator`. Exported from the package.
+- Resampling is done in chunks (`_CHUNK_ELEMENTS`) so memory stays bounded for large samples.
+- Full suite 163 passed.
 
-    git push --set-upstream origin feat/day08-bootstrap
+**Results against "Done when"**
+- Same seed gives the same interval.
+- 10,000 resamples on 10,000 rows: 2.46 s on the first run, then 1.29 to 1.57 s.
 
-To have this happen automatically for branches without a tracking
-upstream, see 'push.autoSetupRemote' in 'git help config'.
+**What I learned**
+- Prefer BCa over the percentile interval when the sampling distribution is skewed or biased—small samples, heavy-tailed metrics, or ratios with a noisy denominator like Day 7's `5/1000` vs. `15/1000` lift—or when the standard error shifts with the parameter; for large-sample differences of means the two usually nearly coincide, so the extra jackknife pass rarely pays off.
+- `np.random.default_rng` builds a fresh Generator from an int and passes an existing Generator through unchanged, so a seed passed inside a loop repeats the same draw. This is the trap I reused on Day 10.
+- Mutation check: 2 failed, 34 passed.
+- Index arrays of dtype `int32` were about 10% faster than `int64`, but they tie fixed-seed results to the dtype, so I dropped the change.
+
+**Leftovers**
+- BCa interval and a bootstrap coverage simulation.
 
 ## Day 9 – Power and sample size
 
@@ -212,3 +202,38 @@ upstream, see 'push.autoSetupRemote' in 'git help config'.
 
 **Next**
 - Day 10.
+
+## Day 10 – Simulator core and release v0.1.0
+
+**Done**
+- Added `simulate_binary_experiment(*, baseline_rate, relative_lift, n_control, n_treatment, seed)` in `simulate.py`, returning a frozen `SimulatedExperiment` (aggregate counts from `rng.binomial`, plain `int` fields that feed `two_proportion_ztest` directly). Exported from the package.
+- 27 tests in `test_simulate.py`; full suite 225 passed.
+- `CHANGELOG.md` now has a `[0.1.0]` section covering Days 1 to 10; `pyproject.toml`, `__version__` and `test_version.py` all say 0.1.0; `uv build` produces the sdist and wheel, and the wheel lists all modules including `simulate.py`.
+- Repaired `DEVLOG.md`: removed a pasted terminal session and restored the missing Day 8 entry.
+
+**Results against "Done when"**
+- A/A rejection rate over 10,000 runs (seed 42, n = 1,000 per arm, p = 0.10): **0.0521**, inside 5% +/- 2 MCSE = [0.0456, 0.0544]. The test is in the suite.
+- Stretch: power at n = 3,841 per arm (the Day 9 reference case): **0.799**, inside 0.80 +/- 2 MCSE = [0.792, 0.808].
+- `v0.1.0` tag and GitHub Release: created from `main` after this PR was merged.
+
+**What I learned**
+- A "within 2 MCSE" band (MCSE = √(0.05·0.95/10,000) ≈ 0.00218) is roughly a 95% check, so a valid z-test still fails it about 4.6% of the time on a fresh random seed; fixing the seed turns it into a deterministic regression guard rather than proof.
+- The seed contract matters more than the simulator. `default_rng(42)` inside a loop repeats the same draw, so the A/A rate came out exactly 0.0 and the power rate exactly 1.0 under that mutation. One Generator is built before the loop and passed as `seed=rng`.
+- Mutation check 1 (hard-coded `default_rng(42)`): 3 failed, 23 passed. The same-int-seed test stayed green, which exposed a gap: nothing checked that different int seeds differ. I added that test; mutation check 2 gave 4 failed, 23 passed.
+- `inf > -1` is true, so `relative_lift` needs its own finiteness check.
+- Seeds were fixed once before running, with a written rule: if a fixed-seed test ever fails, do not re-seed; run about 20 other seeds to tell an unlucky seed from a bug.
+- A scratch file left in `src/experimentguard/` would have shipped in the wheel. Scratch files live outside the package, and scripts run with `uv run python`.
+
+**Decisions**
+- The simulator returns aggregate counts, not rows. That is enough for the z-test but not for CUPED, sequential tests or bootstrap on arrays, which will need a row-level simulator.
+- `relative_lift` parameterisation, consistent with Day 9's `relative_mde`. A target rate of exactly 1 is valid.
+
+**Leftovers**
+- A public-API test (every name in `__all__` importable from the package).
+- Record the statsmodels version used for the comparison.
+- Move the shared positive-integer check into `_validation.py` (bootstrap `n_resamples` and simulate `n_*`).
+- Check why the wheel `METADATA` is only 348 bytes (README may not be set as the package description).
+- Earlier list: docstrings for `ComparisonResult` and `proportion_lift`, module docstrings in `proportions.py` and `means.py`, `welch_ttest` input validation, `PRE_COMMIT_HOME`, BCa and a bootstrap coverage simulation.
+
+**Next**
+- Day 11.
