@@ -240,3 +240,31 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Day 11.
+
+
+## 2026-12-21 – Public API test and release cleanup
+
+**Done**
+- Added `tests/test_public_api.py` (3 tests) pinning what `experimentguard` exports: a hand-written list of the 11 expected names, a check that each resolves with `getattr`, a check that `__all__` equals that list as a set, and a check that `__all__` is sorted with no duplicates (and no duplicates in the expected list).
+- Full suite 228 passed.
+- Release chores after v0.1.0: CHANGELOG date corrected to 2026-12-20, `**Next**` added to the Day 8 entry, `uv` back on the PATH after restarting VS Code, PR #14 box ticked and its branch deleted, stale `result.py` tab closed.
+
+**Results**
+- Mutation checks, one at a time and reverted between runs: (a) import line commented out, 1 failed, 2 passed (the resolve test, naming both missing names); (b) `"SimulatedExperiment"` removed from `__all__`, 1 failed, 2 passed (the set comparison); (c) a made-up name appended to `__all__`, 2 failed, 1 passed (the set comparison and the sort check). Each test failed for its own mutation and not for the others.
+
+**What I learned**
+- Because the existing suite only imports from submodules, the package root was never exercised; running mutations matters especially when a new test passes on the first try, since a green run alone does not prove it catches the bug.
+- A test that loops over `__all__` cannot catch a name that was never added, which is exactly what happened on Day 10. The expected list is a second, independent source of truth, so an API change becomes a deliberate edit.
+- Importing a package does not check `__all__`; only `from package import *` does. A name can be listed but not imported, or imported but not listed, and each needs its own check.
+- A sort check must use plain `sorted()`, because the existing order (capitals, then `_`, then lowercase) is character order, not case-insensitive order.
+- I committed on `main` by mistake because I skipped `git switch -c`. The push failed, nothing reached GitHub, and I recovered with `git switch -c` then `git branch -f main origin/main`. Before committing, `git branch --show-current` should not print `main`.
+
+**Leftovers**
+- Record the statsmodels version used in the Day 9 comparison.
+- Move the shared positive-integer check into `_validation.py` (bootstrap `n_resamples` and simulate `n_*`).
+- Check why the wheel `METADATA` is only 348 bytes (README may not be set as the package description).
+- `PRE_COMMIT_HOME` still points at `filepulse\.pre-commit-cache`.
+- Earlier list: docstrings for `ComparisonResult` and `proportion_lift`, module docstrings in `proportions.py` and `means.py`, `welch_ttest` input validation, BCa and a bootstrap coverage simulation.
+
+**Next**
+- Day 11.
