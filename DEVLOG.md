@@ -268,3 +268,18 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Day 11.
+
+
+## 2026-12-21: Fix 1 (Audit 1 plan amendment)
+
+**Done**
+- Wrote Amendment 1 in docs/ademp.md (findings 1-8, 10-12): random
+  assignment, clumping separated from outcome correlation, count-dispersion
+  test, exact null pass rule, Aim 4 removed. 270 scenarios.
+
+**Learned**
+- A data-generating shortcut can invalidate the check it is meant to evaluate: fixed arm sizes collapsed the SRM rate to 0 or 1, and a cluster-ID ANOVA could not run on aggregate counts, so the DGP and diagnostics have to match both sampling randomness and the target schema before code is written.
+
+**Next**
+- Fix 2: code fixes on fix/audit-1, tests first.
+- Second ADEMP plan (Welch, bootstrap, CUPED, misspecification): by Day 20.
