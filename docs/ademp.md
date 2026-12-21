@@ -1,7 +1,9 @@
 # Simulation study plan (ADEMP)
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
-before any results have been seen.
+before any results have been seen. **Amended on 2026-12-21; see
+[Amendment 1](#amendment-1--2026-12-21).** The original text below is
+unchanged; each passage that Amendment 1 changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
 checks against experiments whose true effect and failures are known. It follows
@@ -26,6 +28,10 @@ cannot be tuned to the results.
   outputs are used only to measure run time, and its performance numbers are
   neither inspected nor reported.
 
+> **Note (Amendment 1):** the Amendments section discloses performance numbers
+> that an independent code audit computed before the amendment. They are
+> disclosed there, not used as results.
+
 ## Aims
 
 1. **Primary analysis under clean conditions.** Check that the library's
@@ -48,11 +54,21 @@ cannot be tuned to the results.
    for each failure (cluster-robust standard errors, alpha spending for
    repeated looks) restores type I error and coverage.
 
+> **Amended (Amendment 1, changes 2, 3, 4 and 5):** "Close to" in Aim 1 is
+> replaced by an exact pass rule. The library's standard analysis is the
+> unpooled z-test. Aim 2's clustered-assignment item is split into clumped
+> assignment (detected by a count-dispersion test) and outcome correlation
+> (the source of harm). Aim 4 is removed.
+
 **Out of scope for this study:** the multiple testing check and the duplicate
 and missing events checks. They need a different data-generating mechanism
 (many metrics or variants per experiment, and event-level logs), and will get
 their own ADEMP plan, added as an amendment or a separate document before their
 simulation code is written.
+
+> **Amended (Amendment 1, change 10):** the second ADEMP plan also covers
+> Welch's t-test, the bootstrap, relative lift, CUPED, regression adjustment
+> and the misspecification scenarios.
 
 ## Data-generating mechanisms
 
@@ -69,6 +85,10 @@ binary outcome per user (converted or not) and an intended 50/50 allocation.
 | Allocation error: share of treatment users lost | λ | 0; 0.005; 0.01; 0.02 | λ = 0 |
 | Peeking: number of equally spaced looks | K | 1; 5; 20 | K = 1 |
 | Assignment correlation: intra-cluster correlation | ρ | 0; 0.01; 0.05 | ρ = 0 |
+
+> **Amended (Amendment 1, change 2):** a clumping size m is added: m = 1
+> (individual assignment) everywhere except the correlation and combined
+> blocks, which use m = 10. The "no error" level for clumping is m = 1.
 
 **True effect.** δ₅₀ and δ₈₀ are the absolute differences that give 50% and
 80% nominal power for a two-sided z-test at α = 0.05 with unpooled variance, for
@@ -98,6 +118,10 @@ informative: a fixed 2% lift would have power near 5% at n = 1,000 and near
 The simulation code will recompute these values from the formula and fail if
 they differ from this table in the fifth decimal place.
 
+> **Amended (Amendment 1, change 7):** the table was computed with exact
+> normal quantiles (1.959964 and 0.841621). The rounded values in the text are
+> for display only, and the code uses the exact quantiles.
+
 ### How each failure is generated
 
 - **Clean experiment.** Each arm has n users. Control users convert with
@@ -119,6 +143,13 @@ they differ from this table in the fifth decimal place.
   Beta(p(1 − ρ)/ρ, (1 − p)(1 − ρ)/ρ). The design effect is 1 + (m − 1)ρ, so
   1.00, 1.09 and 1.45 for ρ = 0, 0.01 and 0.05. Each arm has n/m clusters
   (100, 1,000 or 10,000).
+
+> **Amended (Amendment 1, changes 1, 2 and 6):** users (or clusters, when
+> m = 10) are assigned to treatment independently with probability 0.5, so
+> arm sizes are random rather than exactly n. Lost users number
+> Binomial(N_T, λ), still drawn only from non-converters. Peeking looks fall
+> after 2n·k/K users have enrolled in total. In the combined block, losses
+> happen as users enrol, without regard to cluster.
 
 ### Design: fractional, 243 scenarios
 
@@ -144,6 +175,11 @@ mask each other, when several failures are present together. Scenarios are
 numbered 1 to 243 in the order of this table, with the factors inside a block
 varied in the order n, p₀, θ, then the failure factor.
 
+> **Amended (Amendment 1, changes 2 and 9):** the correlation block becomes
+> core × ρ ∈ {0, 0.01, 0.05} at m = 10 (81 scenarios), so the design has
+> **270** scenarios. Inside a block, n varies slowest and the failure factor
+> fastest.
+
 ## Estimands and targets
 
 | Target | Definition | Used for |
@@ -155,6 +191,9 @@ varied in the order n, p₀, θ, then the failure factor.
 θ is defined on the randomized population on purpose: when users are lost
 selectively, the naive estimate targets a different quantity, and that gap is
 the bias the SRM check is meant to warn about.
+
+> **Amended (Amendment 1, change 2):** for the count-dispersion check,
+> "failure present" means m > 1.
 
 ## Methods
 
@@ -169,6 +208,10 @@ replication, so comparisons between methods use common random numbers.
 | Cluster-robust analysis | Same estimator with a cluster-robust (CR1) standard error over clusters. Evaluated in all scenarios, since it should match the naive analysis when ρ = 0. |
 | Alpha-spending analysis | Lan–DeMets O'Brien–Fleming-type alpha spending over the K looks, overall α = 0.05. Evaluated when K > 1. |
 
+> **Amended (Amendment 1, changes 4 and 5):** the cluster-robust and
+> alpha-spending rows are removed. A pooled z-test is added as a comparison
+> method, evaluated for type I error in the core block.
+
 **Validity checks**
 
 | Check | Test | Flags when |
@@ -176,6 +219,10 @@ replication, so comparisons between methods use common random numbers.
 | SRM | Chi-square goodness of fit of observed arm counts against the intended 50/50 split | p < 0.001 |
 | Correlated assignment | One-way ANOVA F-test of between-cluster variance in conversion (H₀: ρ = 0), using the cluster identifier | p < 0.01 |
 | Peeking | Reads the recorded analysis looks; flags more than one uncorrected look | K > 1 and no correction |
+
+> **Amended (Amendment 1, change 2):** the ANOVA F-test is replaced by a
+> count-dispersion test on sets of M = 20 experiments, which flags when
+> p < 0.01.
 
 The peeking check is deterministic given the look log, so its detection rate is
 1 and its false alarm rate is 0 by construction. They will be reported as a
@@ -203,6 +250,9 @@ SEᵢ and decisions in replication i:
 
 These are the formulas in Table 6 of Morris, White and Crowther (2019).
 Every reported performance value will carry its MCSE.
+
+> **Amended (Amendment 1, change 2):** for the count-dispersion check, the
+> unit is a set of experiments, and n_sim is the number of sets.
 
 ## Number of replications per scenario
 
@@ -268,6 +318,10 @@ Inflated type I error under peeking may be well above 5% (for example 0.25),
 where the MCSE at 8,000 runs is 0.0048. That is still precise enough for the
 claim the study makes about it, which is the size of the inflation.
 
+> **Amended (Amendment 1, change 2):** the count-dispersion check runs on
+> 4,000 sets of 20 experiments per scenario, giving an MCSE of 0.0016 for a
+> false-alarm rate of 0.01 and at most 0.0079 for detection.
+
 ### Compute
 
 - **Scenarios:** 243.
@@ -290,6 +344,13 @@ time before the main study. If the main study would take more than 24 hours on
 one machine, the work will be split across processes by scenario, which does
 not change any result because each scenario has its own random stream.
 
+> **Amended (Amendment 1, changes 2 and 9):** with 270 scenarios, the main
+> study simulates 270 × 8,000 = **2,160,000** experiments. The 10 blocks of
+> 27 represent 19,980,000 users per replication, **about 159.8 billion
+> users** over 8,000 replications, 11% more than before. The count-dispersion
+> sets add 270 × 4,000 × 20 = 21.6 million draws of arm counts only, which
+> cost little.
+
 ## Reproducibility and seeds
 
 - One master seed, **20261215**, fixed now.
@@ -306,6 +367,109 @@ not change any result because each scenario has its own random stream.
 - Each results file records the git commit, Python, NumPy and SciPy versions,
   the master seed and the scenario number.
 
+> **Amended (Amendment 1, changes 2 and 9):** the call becomes
+> `SeedSequence(20261215).spawn(270)`, always created fresh. Scenario k
+> (1–270) uses child k − 1. Count-dispersion sets use `child.spawn(1)[0]`;
+> the main replications keep using the child itself.
+
 ## Amendments
 
-None yet.
+### Amendment 1 — 2026-12-21
+
+**Reason.** An independent code audit of commit e691641 (Audit 1) found that
+parts of this design could not produce the measures it promised. This
+amendment is made after simulation code existed (`simulate.py`) and before any
+pilot or main runs. Finding numbers refer to the audit report.
+
+**Results seen before this amendment.** The audit computed:
+
+- SRM detection and false-alarm rates under the original fixed arm sizes,
+  which were always 0 or 1 per cell;
+- SRM rates it estimated under random assignment: about 0.15 at n = 100,000
+  and λ = 0.01, 0.89 at λ = 0.02, and 0.001 at λ = 0;
+- the ANOVA F-test's false-alarm rate in one cell: 0.027 with the arm left out
+  of the model, 0.010 with it in;
+- Student's t-test rejecting 35.9% of A/A tests in a 900/100 case outside this
+  plan.
+
+No other performance results have been seen.
+
+**Changes.**
+
+1. **Random assignment (finding 1).** Each of the 2n intended users is
+   assigned to treatment independently with probability 0.5, so arm sizes are
+   binomial. Under allocation error, the number of lost treatment users is
+   Binomial(N_T, λ), drawn only from non-converters as before. SRM detection
+   and false-alarm rates are now informative instead of always 0 or 1.
+
+2. **Clumped assignment, separated from outcome correlation (findings 2 and 3;
+   also found while writing this amendment).**
+   1. Clumping size m and outcome correlation ρ are separate factors. Clumping
+      changes how arm counts vary; outcome correlation changes how much the
+      naive analysis is harmed, through the design effect 1 + (m − 1)ρ. The
+      core, SRM and peeking blocks use m = 1 (individual assignment). The
+      correlation and combined blocks use m = 10, with whole clusters
+      assigned to an arm with probability 0.5.
+   2. The correlation block gains ρ = 0 at m = 10 (clumped but harmless). It
+      becomes core × ρ ∈ {0, 0.01, 0.05} = 81 scenarios, and the design has
+      270 scenarios in total.
+   3. The cluster ANOVA F-test is replaced by a count-dispersion test, the
+      same test that will run on the Upworthy archive's per-arm totals. Its
+      unit is a set of M = 20 experiments from one scenario. For experiment i,
+      zᵢ is the signed standardized deviation of the treatment share from 0.5.
+      The statistic is the sample variance of z₁, …, z_M. Under random
+      assignment, (M − 1)·Var(z) follows χ²(M − 1), and the check flags when
+      p < 0.01. Centring on the set's mean makes the check respond to
+      clumping, not to a consistent loss of treatment users, which the SRM
+      check covers.
+   4. For the count-dispersion check, "failure present" means m > 1.
+   5. Count-dispersion sets need only arm counts, so they are generated
+      separately: 4,000 sets per scenario, from `child.spawn(1)[0]` of that
+      scenario's child stream. The main replications keep using the child
+      itself. The MCSE is 0.0016 for a false-alarm rate of 0.01 and at most
+      0.0079 for detection.
+
+3. **Null-calibration pass rule (finding 7).** Aim 1's "close to the nominal
+   5%" is made exact. A core null cell passes if its type I error lies within
+   z × MCSE of 0.05, with z adjusted for the 9 core null cells (Bonferroni,
+   z = 2.77). A core cell's coverage passes if it lies within z × MCSE of
+   0.95, adjusted for the 27 core cells (z = 3.11). Every cell is reported
+   whether it passes or not. A cell that fails is reported as a finding about
+   the method, not taken as evidence of a code error.
+
+4. **Aim 4 removed (finding 4).** Alpha spending and cluster-robust (CR1)
+   standard errors are out of scope for the project, so both rows are removed
+   from the Methods table. Aim 3 measures coverage after peeking using the
+   naive Wald interval at the stopping look.
+
+5. **Standard analysis (finding 5).** The naive analysis (unpooled Wald test
+   and interval) is the library's default and the analysis Aim 1 evaluates. A
+   pooled z-test is added as a comparison method, evaluated for type I error
+   in the core block.
+
+6. **Combined block (finding 6).** Users are lost as they enrol: at each look,
+   each newly enrolled treatment non-converter is lost with the probability
+   that gives an expected share λ of the arm. Lost users are chosen without
+   regard to cluster, so cluster sizes become uneven.
+
+7. **Quantiles (finding 10).** The effect table uses exact normal quantiles,
+   z₀.₉₇₅ = 1.959964 and z₀.₈ = 0.841621. The rounded values in the text are
+   for display only. The table stands.
+
+8. **Empty looks (finding 11).** A non-finite p-value at an interim look means
+   "continue". At the final look it counts as no rejection, and a missing
+   interval counts as not covering θ. Such replications are counted and
+   reported, as the Reproducibility section already requires.
+
+9. **Numbering and seeds (finding 12).** Scenarios are numbered 1–270 in the
+   order of the design table. Inside a block, factors vary in the order n,
+   p₀, θ, failure factor, with n varying slowest and the failure factor
+   fastest. Scenario k uses child k − 1 of `SeedSequence(20261215).spawn(270)`,
+   created fresh in every run, because `spawn` is stateful.
+
+10. **Methods not covered here (finding 8).** Welch's t-test, the bootstrap,
+    relative lift, CUPED, regression adjustment, and the heavy-tailed,
+    repeated-session, novelty and segment scenarios get a second ADEMP plan,
+    committed before their simulation code. Effects in this plan stay
+    power-calibrated. The second plan draws realistic effects from the
+    Upworthy empirical-Bayes step.
