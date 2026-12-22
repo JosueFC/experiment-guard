@@ -34,13 +34,6 @@ class BootstrapResult:
     alpha: float
 
 
-def _as_finite_sample(name: str, values: ArrayLike) -> np.ndarray:
-    arr = _as_sample(name, values)
-    if not np.all(np.isfinite(arr)):
-        raise ValueError(f"{name} must contain only finite values")
-    return arr
-
-
 def _chunk_means(rng: np.random.Generator, sample: np.ndarray, k: int) -> np.ndarray:
     idx = rng.integers(0, sample.size, size=(k, sample.size))
     return sample[idx].mean(axis=1)
@@ -104,8 +97,8 @@ def bootstrap_diff_means(
             not a positive integer; or if ``alpha`` is not strictly between 0
             and 1.
     """
-    ctrl = _as_finite_sample("control", control)
-    trt = _as_finite_sample("treatment", treatment)
+    ctrl = _as_sample("control", control)
+    trt = _as_sample("treatment", treatment)
 
     if isinstance(n_resamples, bool) or not isinstance(n_resamples, numbers.Integral):
         raise ValueError(f"n_resamples must be a positive integer, got {n_resamples!r}")

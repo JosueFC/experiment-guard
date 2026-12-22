@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `welch_ttest` now raises `ValueError` on NaN or infinite input instead of
+  returning NaN.
+
 ### Changed
 - **Breaking:** `two_proportion_ztest` now uses the unpooled standard error by
   default, so its p-value and confidence interval agree. Pass `pooled=True`

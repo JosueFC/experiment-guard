@@ -15,6 +15,8 @@ def _as_sample(name: str, values: ArrayLike) -> np.ndarray:
         raise ValueError(f"{name} must be 1-dimensional, got shape {arr.shape}")
     if arr.size < 2:
         raise ValueError(f"{name} must contain at least 2 observations, got {arr.size}")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} must contain only finite values")
     return arr
 
 
@@ -60,7 +62,8 @@ def welch_ttest(
 
     Raises:
         ValueError: If either input is not 1-dimensional, has fewer than 2
-            observations, or ``alpha`` is not strictly between 0 and 1.
+            observations or contains NaN or infinity, or ``alpha`` is not
+            strictly between 0 and 1.
     """
     # 1. Convert both inputs to float arrays
     ctrl = _as_sample("control", control)

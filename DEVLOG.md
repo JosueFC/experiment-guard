@@ -293,6 +293,8 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - Updated 7 tests that relied on the pooled default. Suite: 232 passed.
 - ComparisonResult now records alpha, se and pooled, and rejects an unknown
   method or a pooled Welch result (finding 17). Suite: 237 passed.
+- welch_ttest rejects NaN and infinite input, and its input checks now have
+  tests (finding 9). Suite: 250 passed.
 
 **Learned**
 - Pairing a pooled p-value with an unpooled Wald interval mixes two variance
