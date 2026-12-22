@@ -295,6 +295,9 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
   method or a pooled Welch result (finding 17). Suite: 237 passed.
 - welch_ttest rejects NaN and infinite input, and its input checks now have
   tests (finding 9). Suite: 250 passed.
+- simulate_binary_experiment assigns users at random and accepts cluster_size
+  (finding 1, part of findings 2 and 3). Outcome correlation not yet simulated.
+  Suite: 254 passed.
 
 **Learned**
 - Pairing a pooled p-value with an unpooled Wald interval mixes two variance
