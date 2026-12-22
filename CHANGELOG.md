@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `welch_ttest` now raises `ValueError` on NaN or infinite input instead of
   returning NaN.
 
+### Added
+- `simulate_binary_experiment` accepts `cluster_size` to assign whole clusters
+  to an arm.
+
 ### Changed
 - **Breaking:** `simulate_binary_experiment` takes `n_per_arm` and assigns users
   to arms at random, replacing `n_control` and `n_treatment`.

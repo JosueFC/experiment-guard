@@ -23,6 +23,7 @@ from experimentguard.simulate import SimulatedExperiment, simulate_binary_experi
 #       baseline_rate: float,
 #       relative_lift: float,
 #       n_per_arm: int,
+#       cluster_size: int = 1,
 #       seed: int | np.random.Generator | None = None,
 #   ) -> SimulatedExperiment
 #
@@ -31,8 +32,9 @@ from experimentguard.simulate import SimulatedExperiment, simulate_binary_experi
 #   Counts and totals are plain Python ints (not NumPy integers).
 #
 #   Draw order is part of what a seed means: treatment arm size
-#   (rng.binomial(2 * n_per_arm, 0.5)), then control conversions, then treatment
-#   conversions. Changing the order or method changes every fixed-seed result.
+#   (rng.binomial(2 * n_per_arm // cluster_size, 0.5) * cluster_size), then
+#   control conversions, then treatment conversions. Changing the order or
+#   method changes every fixed-seed result.
 #
 #   Error messages (matched as regular expressions below):
 #       "baseline_rate must be between 0 and 1"
@@ -41,7 +43,8 @@ from experimentguard.simulate import SimulatedExperiment, simulate_binary_experi
 #           so it needs its own finiteness check with this wording)
 #       "target rate ... must be at most 1"        (treatment_rate > 1)
 #       "n_per_arm must be a positive integer" (zero, negative, float and bool
-#           all raise)
+#           all raise; same wording for cluster_size)
+#       "divisible" (2 * n_per_arm not divisible by cluster_size)
 
 BASE = {
     "baseline_rate": 0.10,
@@ -153,6 +156,35 @@ def test_treatment_count_mean_and_variance_match_binomial():
     assert np.var(treatment_totals, ddof=1) == pytest.approx(500, abs=28, rel=0)
 
 
+def test_clustered_treatment_count_mean_and_variance_match_binomial():
+    # With n_per_arm = 1,000 and cluster_size = 10, 200 fair coin flips assign
+    # clusters of 10 users: K ~ Binomial(200, 0.5), N_t = 10 * K.
+    #   E[N_t]   = 10 * 100 = 1,000
+    #   Var(N_t) = 10^2 * 50 = 5,000 (10x the unclustered variance of 500)
+    # Over N = 10,000 runs:
+    #   SE(mean) = sqrt(5_000 / 10_000) = 0.7071 -> 4 SE ~ 2.83 (abs=2.9)
+    #   SE(var)  = 5_000 * sqrt(2 / 9_999) = 70.71 -> 4 SE ~ 282.9 (abs=283)
+    # Seed fixed once prior to running; same re-seeding rule as the A/A test.
+    n_sims = 10_000
+    cluster_size = 10
+    rng = np.random.default_rng(42)
+
+    treatment_totals = np.empty(n_sims, dtype=int)
+    for i in range(n_sims):
+        exp = simulate_binary_experiment(
+            baseline_rate=0.10,
+            relative_lift=0.20,
+            n_per_arm=1_000,
+            cluster_size=cluster_size,
+            seed=rng,
+        )
+        assert exp.total_treatment % cluster_size == 0
+        treatment_totals[i] = exp.total_treatment
+
+    assert np.mean(treatment_totals) == pytest.approx(1_000, abs=2.9, rel=0)
+    assert np.var(treatment_totals, ddof=1) == pytest.approx(5_000, abs=283, rel=0)
+
+
 # --- Large-n accuracy check --------------------------------------------------
 
 
@@ -202,11 +234,18 @@ def test_large_n_observed_rates_within_5_se():
         ({"n_per_arm": -50}, "n_per_arm must be a positive integer"),
         ({"n_per_arm": 100.0}, "n_per_arm must be a positive integer"),
         ({"n_per_arm": True}, "n_per_arm must be a positive integer"),
+        ({"cluster_size": 0}, "cluster_size must be a positive integer"),
+        ({"cluster_size": 2.5}, "cluster_size must be a positive integer"),
     ],
 )
 def test_invalid_input_raises(override, message):
     with pytest.raises(ValueError, match=message):
         simulate_binary_experiment(**{**BASE, **override}, seed=0)
+
+
+def test_total_not_divisible_by_cluster_size_raises():
+    with pytest.raises(ValueError, match="divisible"):
+        simulate_binary_experiment(**BASE, cluster_size=3, seed=0)
 
 
 # --- Simulation checks against the z-test and power calculator ---------------
