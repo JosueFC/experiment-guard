@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** `two_proportion_ztest` now uses the unpooled standard error by
+  default, so its p-value and confidence interval agree. Pass `pooled=True`
+  for the previous behaviour.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

@@ -283,3 +283,23 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Fix 2: code fixes on fix/audit-1, tests first.
 - Second ADEMP plan (Welch, bootstrap, CUPED, misspecification): by Day 20.
+
+## 2026-12-21: Fix 2, part 1 (Audit 1 code fixes)
+
+**Done**
+- Made the two-proportion z-test unpooled by default (finding 5). Added four
+  tests that the default p-value and interval agree; all failed before the
+  change.
+- Updated 7 tests that relied on the pooled default. Suite: 232 passed.
+
+**Learned**
+- Pairing a pooled p-value with an unpooled Wald interval mixes two variance
+  assumptions, so significance and whether the interval excludes 0 can
+  disagree near `alpha` (especially with unequal arm sizes); making
+  `pooled=False` the default aligns both on the same standard error whenever
+  it is positive, leaving only zero-SE cases like 0% vs. 100%.
+
+**Next**
+- Finding 17: add alpha, se and pooled to ComparisonResult; validate method.
+- Then finding 9 (welch_ttest NaN/inf) and random assignment in simulate.py.
+- Finding 16: test the 0% vs 100% unpooled case (Fix 3).
