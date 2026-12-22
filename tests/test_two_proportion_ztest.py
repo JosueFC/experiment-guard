@@ -287,3 +287,23 @@ def test_default_p_value_and_interval_agree(
     excludes_zero = result.ci_lower > 0 or result.ci_upper < 0
 
     assert significant == excludes_zero
+
+
+def test_default_records_alpha_pooled_and_se():
+    result = run(40, 100, 60, 100, alpha=0.01)
+
+    assert result.alpha == 0.01
+    assert result.pooled is False
+    assert result.statistic == pytest.approx(
+        result.difference / result.se, abs=TOL, rel=0
+    )
+
+
+def test_se_is_always_unpooled_while_statistics_differ():
+    unpooled = run(10, 50, 30, 100, pooled=False)
+    pooled = run(10, 50, 30, 100, pooled=True)
+    expected_se = math.sqrt(0.0053)
+
+    assert unpooled.se == pytest.approx(expected_se, abs=TOL, rel=0)
+    assert pooled.se == pytest.approx(expected_se, abs=TOL, rel=0)
+    assert unpooled.statistic != pooled.statistic

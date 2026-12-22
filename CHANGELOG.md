@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `two_proportion_ztest` now uses the unpooled standard error by
   default, so its p-value and confidence interval agree. Pass `pooled=True`
   for the previous behaviour.
+- **Breaking:** `ComparisonResult` now requires `alpha`, `se` and `pooled`, and
+  rejects an unknown `method` or a pooled Welch result.
 
 ## [0.1.0] - 2026-12-20
 

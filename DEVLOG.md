@@ -291,6 +291,8 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
   tests that the default p-value and interval agree; all failed before the
   change.
 - Updated 7 tests that relied on the pooled default. Suite: 232 passed.
+- ComparisonResult now records alpha, se and pooled, and rejects an unknown
+  method or a pooled Welch result (finding 17). Suite: 237 passed.
 
 **Learned**
 - Pairing a pooled p-value with an unpooled Wald interval mixes two variance
@@ -300,6 +302,5 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
   it is positive, leaving only zero-SE cases like 0% vs. 100%.
 
 **Next**
-- Finding 17: add alpha, se and pooled to ComparisonResult; validate method.
 - Then finding 9 (welch_ttest NaN/inf) and random assignment in simulate.py.
 - Finding 16: test the 0% vs 100% unpooled case (Fix 3).

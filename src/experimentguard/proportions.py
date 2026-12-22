@@ -85,4 +85,7 @@ def two_proportion_ztest(
         p_value=p_value,
         ci_lower=difference - half_width,
         ci_upper=difference + half_width,
+        alpha=alpha,
+        se=se_unpooled,
+        pooled=pooled,
     )

@@ -102,3 +102,13 @@ def test_swapping_arms_flips_signs_and_swaps_ci():
     assert ba.p_value == pytest.approx(ab.p_value, abs=TOL, rel=0)
     assert ba.ci_lower == pytest.approx(-ab.ci_upper, abs=TOL, rel=0)
     assert ba.ci_upper == pytest.approx(-ab.ci_lower, abs=TOL, rel=0)
+
+
+def test_records_alpha_pooled_and_se():
+    result = welch_ttest([1.0, 2.0, 3.0], [2.0, 3.0, 5.0], alpha=0.01)
+
+    assert result.alpha == 0.01
+    assert result.pooled is False
+    assert result.statistic == pytest.approx(
+        result.difference / result.se, abs=TOL, rel=0
+    )
