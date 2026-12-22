@@ -22,8 +22,7 @@ from experimentguard.simulate import SimulatedExperiment, simulate_binary_experi
 #       *,
 #       baseline_rate: float,
 #       relative_lift: float,
-#       n_control: int,
-#       n_treatment: int,
+#       n_per_arm: int,
 #       seed: int | np.random.Generator | None = None,
 #   ) -> SimulatedExperiment
 #
@@ -31,9 +30,9 @@ from experimentguard.simulate import SimulatedExperiment, simulate_binary_experi
 #   0 < treatment_rate <= 1 (relative_lift <= -1 or treatment_rate > 1 raises).
 #   Counts and totals are plain Python ints (not NumPy integers).
 #
-#   Draw order is part of what a seed means: the control count is drawn first
-#   (rng.binomial(n_control, baseline_rate)), then the treatment count. Changing
-#   the order or the method changes every fixed-seed result.
+#   Draw order is part of what a seed means: treatment arm size
+#   (rng.binomial(2 * n_per_arm, 0.5)), then control conversions, then treatment
+#   conversions. Changing the order or method changes every fixed-seed result.
 #
 #   Error messages (matched as regular expressions below):
 #       "baseline_rate must be between 0 and 1"
@@ -41,14 +40,13 @@ from experimentguard.simulate import SimulatedExperiment, simulate_binary_experi
 #           "relative_lift must be greater than -1 and finite": inf > -1 is true,
 #           so it needs its own finiteness check with this wording)
 #       "target rate ... must be at most 1"        (treatment_rate > 1)
-#       "n_control must be a positive integer", "n_treatment must be a positive
-#           integer" (zero, negative, float and bool all raise)
+#       "n_per_arm must be a positive integer" (zero, negative, float and bool
+#           all raise)
 
 BASE = {
     "baseline_rate": 0.10,
     "relative_lift": 0.20,
-    "n_control": 1_000,
-    "n_treatment": 1_200,
+    "n_per_arm": 1_000,
 }
 
 
@@ -72,8 +70,6 @@ def test_reusing_generator_advances_stream():
     first = simulate_binary_experiment(**BASE, seed=rng)
     second = simulate_binary_experiment(**BASE, seed=rng)
 
-    assert first.total_control == second.total_control == BASE["n_control"]
-    assert first.total_treatment == second.total_treatment == BASE["n_treatment"]
     assert (first.successes_control, first.successes_treatment) != (
         second.successes_control,
         second.successes_treatment,
@@ -87,8 +83,6 @@ def test_different_seeds_give_different_experiments():
     first = simulate_binary_experiment(**BASE, seed=42)
     second = simulate_binary_experiment(**BASE, seed=43)
 
-    assert first.total_control == second.total_control == BASE["n_control"]
-    assert first.total_treatment == second.total_treatment == BASE["n_treatment"]
     assert (first.successes_control, first.successes_treatment) != (
         second.successes_control,
         second.successes_treatment,
@@ -104,8 +98,7 @@ def test_counts_are_plain_ints_in_bounds_and_feed_ztest():
     for value in dataclasses.asdict(exp).values():
         assert type(value) is int
 
-    assert exp.total_control == BASE["n_control"]
-    assert exp.total_treatment == BASE["n_treatment"]
+    assert exp.total_control + exp.total_treatment == 2 * BASE["n_per_arm"]
     assert 0 <= exp.successes_control <= exp.total_control
     assert 0 <= exp.successes_treatment <= exp.total_treatment
 
@@ -118,13 +111,46 @@ def test_target_rate_of_exactly_one_is_valid():
     exp = simulate_binary_experiment(
         baseline_rate=0.50,
         relative_lift=1.0,
-        n_control=100,
-        n_treatment=100,
+        n_per_arm=100,
         seed=42,
     )
 
-    assert exp.successes_treatment == 100
-    assert 0 <= exp.successes_control <= 100
+    assert exp.successes_treatment == exp.total_treatment
+    assert 0 <= exp.successes_control <= exp.total_control
+
+
+# --- Random assignment -------------------------------------------------------
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_arm_sizes_add_to_twice_n_per_arm(seed):
+    exp = simulate_binary_experiment(**BASE, seed=seed)
+
+    assert exp.total_control + exp.total_treatment == 2 * BASE["n_per_arm"]
+
+
+def test_treatment_count_mean_and_variance_match_binomial():
+    # Each experiment flips 2 * n_per_arm fair coins, so total_treatment follows
+    # Binomial(2 * n_per_arm, 0.5): mean = 1,000 and variance = 500.
+    # Over N = 10,000 runs:
+    #   SE(mean) = sqrt(500 / 10_000) = 0.2236  -> 4 SE ~ 0.89 (abs=0.9)
+    #   SE(var)  = 500 * sqrt(2 / 9_999) = 7.07 -> 4 SE ~ 28.3 (abs=28)
+    # Seed fixed once prior to running; same re-seeding rule as the A/A test.
+    n_sims = 10_000
+    rng = np.random.default_rng(42)
+
+    treatment_totals = np.empty(n_sims, dtype=int)
+    for i in range(n_sims):
+        exp = simulate_binary_experiment(
+            baseline_rate=0.10,
+            relative_lift=0.20,
+            n_per_arm=1_000,
+            seed=rng,
+        )
+        treatment_totals[i] = exp.total_treatment
+
+    assert np.mean(treatment_totals) == pytest.approx(1_000, abs=0.9, rel=0)
+    assert np.var(treatment_totals, ddof=1) == pytest.approx(500, abs=28, rel=0)
 
 
 # --- Large-n accuracy check --------------------------------------------------
@@ -142,8 +168,7 @@ def test_large_n_observed_rates_within_5_se():
     exp = simulate_binary_experiment(
         baseline_rate=p0,
         relative_lift=relative_lift,
-        n_control=n,
-        n_treatment=n,
+        n_per_arm=n,
         seed=42,
     )
 
@@ -173,14 +198,10 @@ def test_large_n_observed_rates_within_5_se():
         ({"relative_lift": math.inf}, "relative_lift must be greater than -1"),
         ({"baseline_rate": 0.9, "relative_lift": 0.2}, "target rate"),
         ({"baseline_rate": 0.5, "relative_lift": 1.1}, "target rate"),
-        ({"n_control": 0}, "n_control must be a positive integer"),
-        ({"n_control": -50}, "n_control must be a positive integer"),
-        ({"n_control": 100.0}, "n_control must be a positive integer"),
-        ({"n_control": True}, "n_control must be a positive integer"),
-        ({"n_treatment": 0}, "n_treatment must be a positive integer"),
-        ({"n_treatment": -50}, "n_treatment must be a positive integer"),
-        ({"n_treatment": 100.5}, "n_treatment must be a positive integer"),
-        ({"n_treatment": False}, "n_treatment must be a positive integer"),
+        ({"n_per_arm": 0}, "n_per_arm must be a positive integer"),
+        ({"n_per_arm": -50}, "n_per_arm must be a positive integer"),
+        ({"n_per_arm": 100.0}, "n_per_arm must be a positive integer"),
+        ({"n_per_arm": True}, "n_per_arm must be a positive integer"),
     ],
 )
 def test_invalid_input_raises(override, message):
@@ -194,8 +215,7 @@ def test_invalid_input_raises(override, message):
 def test_aa_false_positive_rate_within_2_mcse():
     # N = 10,000, alpha = 0.05 -> MCSE = sqrt(0.05 * 0.95 / 10_000) = 0.002179.
     # 5% +/- 2 MCSE = [0.045641, 0.054359] (457 to 543 rejections).
-    # The pooled z-test's exact size here is 0.0499 (enumerating both binomials),
-    # so a random seed lands inside the band about 95.4% of the time.
+    # A correct 5% test lands inside the band about 95% of the time.
     # Seed fixed once prior to running; deterministic regression guard. If it ever
     # fails, do not re-seed until it passes: run ~20 other seeds in a throwaway
     # script. About 19 in the band means the simulator is fine and this seed was
@@ -210,8 +230,7 @@ def test_aa_false_positive_rate_within_2_mcse():
         exp = simulate_binary_experiment(
             baseline_rate=0.10,
             relative_lift=0.0,
-            n_control=1_000,
-            n_treatment=1_000,
+            n_per_arm=1_000,
             seed=rng,
         )
         res = two_proportion_ztest(**dataclasses.asdict(exp), alpha=alpha)
@@ -223,8 +242,8 @@ def test_aa_false_positive_rate_within_2_mcse():
 
 def test_power_matches_sample_size_calculator():
     # Stretch: Day 9 gives n = 3841 per arm for p0 = 0.10, +20% relative lift,
-    # alpha = 0.05, power = 0.80. Achieved power at n = 3841 is 0.80002 by the
-    # normal approximation and 0.8006 exactly (enumerating both binomials).
+    # alpha = 0.05, power = 0.80. Arm sizes are random with mean 3841, which
+    # changes power very little at this size.
     # N = 10,000, power = 0.80 -> MCSE = sqrt(0.80 * 0.20 / 10_000) = 0.004.
     # 0.80 +/- 2 MCSE = [0.792, 0.808]; a random seed lands inside about 95.4% of
     # the time. Seed fixed once prior to running; same re-seeding rule as above.
@@ -247,8 +266,7 @@ def test_power_matches_sample_size_calculator():
         exp = simulate_binary_experiment(
             baseline_rate=0.10,
             relative_lift=0.20,
-            n_control=n_arm,
-            n_treatment=n_arm,
+            n_per_arm=n_arm,
             seed=rng,
         )
         res = two_proportion_ztest(**dataclasses.asdict(exp), alpha=alpha)
