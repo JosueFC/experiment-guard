@@ -348,3 +348,18 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - Finding 15 (Day 7 coverage helper), 16 (0% vs 100% case) and 18 (packaging,
   coverage gate, README).
 - Then tag audit-1-fixed and release v0.1.1.
+
+## 2026-12-22: Fix 3, part 2 (minor audit findings)
+
+**Done**
+- Coverage helper counts missing intervals as misses; Day 7 figures corrected
+  (finding 15). Added the 0% vs 100% unpooled test (finding 16).
+- statsmodels is dev-only, the README is in the package metadata and rewritten
+  to match what exists, and CI enforces 90% coverage (finding 18). Suite: 270
+  passed.
+- Recorded from Audit 1 (Day 6 open question): with 900 vs 100 users and SDs of
+  10 vs 30, Student's t rejects 35.9% of A/A tests (200,000 replications,
+  MCSE 0.001). This supports Welch as the default.
+
+**Next**
+- Merge, tag audit-1-fixed and release v0.1.1, then Day 11.
