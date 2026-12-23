@@ -346,4 +346,4 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Finding 15 (Day 7 coverage helper), 16 (0% vs 100% case) and 18 (packaging,
   coverage gate, README).
-- Then tag audit-1-fixed and release v0.1.1.git add DEVLOG.md
+- Then tag audit-1-fixed and release v0.1.1.
