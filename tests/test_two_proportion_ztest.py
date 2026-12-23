@@ -307,3 +307,21 @@ def test_se_is_always_unpooled_while_statistics_differ():
     assert unpooled.se == pytest.approx(expected_se, abs=TOL, rel=0)
     assert pooled.se == pytest.approx(expected_se, abs=TOL, rel=0)
     assert unpooled.statistic != pooled.statistic
+
+
+def test_far_tail_p_value_keeps_relative_precision():
+    # Control 400/4,000 = 0.1, treatment 800/4,000 = 0.2, difference = 0.1.
+    # Unpooled variance = 0.1*0.9/4,000 + 0.2*0.8/4,000
+    #                   = (0.09 + 0.16) / 4,000 = 0.25 / 4,000 = 1 / 16,000.
+    # Unpooled SE = sqrt(1 / 16,000) = 1 / (40 * sqrt(10)) = 0.007905694...
+    # z = 0.1 / (1 / (40 * sqrt(10))) = 4 * sqrt(10) = sqrt(160) = 12.649110641.
+    # Two-sided normal p-value = erfc(sqrt(160) / sqrt(2)) = erfc(sqrt(80))
+    #                          = 1.131483790e-36.
+    # 2 * (1 - norm.cdf(z)) rounds norm.cdf(z) to 1.0 and returns 0.0 here,
+    # which would still pass abs=1e-10 but fails rel=1e-9, abs=0.
+    z_expected = math.sqrt(160)
+    expected_p = math.erfc(z_expected / math.sqrt(2))
+
+    result = run(400, 4_000, 800, 4_000)
+
+    assert result.p_value == pytest.approx(expected_p, rel=1e-9, abs=0)
