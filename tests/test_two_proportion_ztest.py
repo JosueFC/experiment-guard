@@ -184,6 +184,26 @@ def test_zero_standard_error_gives_nan_z_and_p(pooled):
     assert result.ci_upper == 0
 
 
+def test_zero_vs_hundred_percent_is_undefined_only_when_unpooled():
+    # Control 0/100 = 0.0, treatment 100/100 = 1.0, difference = 1.0.
+    # Unpooled SE is 0, so z and p are NaN and the Wald CI collapses to [1, 1];
+    # under p_value < alpha, NaN evaluates to False (not significant).
+    # Pooled rate = (0 + 100) / (100 + 100) = 0.5.
+    # Pooled SE = sqrt(0.5*0.5*(1/100 + 1/100)) = sqrt(0.25*0.02) = sqrt(0.005)
+    #           = 1 / (10 * sqrt(2)) = 0.070710678...
+    # z = 1.0 / (1 / (10 * sqrt(2))) = 10 * sqrt(2) = sqrt(200) = 14.142135624.
+    unpooled = run(0, 100, 100, 100, pooled=False)
+    assert unpooled.difference == 1
+    assert math.isnan(unpooled.statistic)
+    assert math.isnan(unpooled.p_value)
+    assert unpooled.ci_lower == 1
+    assert unpooled.ci_upper == 1
+
+    pooled = run(0, 100, 100, 100, pooled=True)
+    assert pooled.statistic == pytest.approx(10 * math.sqrt(2), abs=TOL, rel=0)
+    assert pooled.p_value < 0.05
+
+
 # --- Result object -----------------------------------------------------------
 
 
