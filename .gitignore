@@ -19,3 +19,9 @@ data/raw/
 .vscode/
 .idea/
 .DS_Store
+
+# dbt
+transform/target/
+transform/logs/
+*.duckdb
+*.duckdb.wal
