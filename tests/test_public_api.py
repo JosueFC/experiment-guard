@@ -5,10 +5,12 @@ import experimentguard
 EXPECTED_PUBLIC_API = (
     "BootstrapResult",
     "ComparisonResult",
+    "DispersionResult",
     "LiftResult",
     "SimulatedExperiment",
     "__version__",
     "bootstrap_diff_means",
+    "count_dispersion_test",
     "proportion_lift",
     "sample_size_two_proportions",
     "simulate_binary_experiment",

@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `simulate_binary_experiment` accepts `cluster_size` to assign whole clusters
   to an arm.
+- `count_dispersion_test` checks a batch of two-arm experiments for clumped
+  assignment and returns a `DispersionResult`.
 
 ### Changed
 - **Breaking:** `simulate_binary_experiment` takes `n_per_arm` and assigns users
