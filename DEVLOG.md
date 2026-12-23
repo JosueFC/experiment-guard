@@ -341,10 +341,9 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
   fails when the two conversion draws are swapped. Suite: 268 passed.
 
 **Learned**
-- An absolute tolerance cannot check a very small p-value: 0.0 passes against
-  1e-36.
+- Absolute tolerances break down on tiny p-values, allowing 0.0 to pass when compared with 1e-36.
 
 **Next**
 - Finding 15 (Day 7 coverage helper), 16 (0% vs 100% case) and 18 (packaging,
   coverage gate, README).
-- Then tag audit-1-fixed and release v0.1.1.
+- Then tag audit-1-fixed and release v0.1.1.git add DEVLOG.md
