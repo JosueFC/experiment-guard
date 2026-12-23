@@ -398,3 +398,22 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Day 12: dbt staging models.
 - Before Day 15: amend the plan with a multi-arm definition of the check.
+
+## 2026-12-23: Day 12 (dbt project and staging)
+
+**Done**
+- dbt project in transform/ (dbt-duckdb), with the exploratory CSV declared as
+  a source. Run dbt from transform/, since the CSV path is relative to it.
+- stg_upworthy__packages: one row per package, renamed and typed, with the
+  derived problem flag. 7 data tests; dbt build PASS=8.
+- package_id (column00) is unique. Row and test counts match Day 11: 22,666
+  rows, 4,873 tests, 1,050 flagged.
+
+**Learned**
+- source() points at data dbt reads but does not build; ref() points at what dbt
+  builds. Both record dependencies, which set the build order.
+
+**Next**
+- Day 13: the rest of the dbt work.
+- Before Day 15: amend the plan with a multi-arm definition of the dispersion
+  check.
