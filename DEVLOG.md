@@ -135,6 +135,7 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **What I learned**
 - The delta method for a ratio fails when the control count is small: the SE of R grows like 1/√x0, the ratio is skewed, and a symmetric interval can fall below −100%.
 - In my simulation (n=1000/arm, p0=0.005 → p1=0.015, 200,000 reps), delta coverage was 0.923 and Katz 0.970; the delta lower bound was below −1 in 57.6% of reps. At p0=0.4 both were ~0.950.
+- Correction (2026-12-22, finding 15): those rates skipped replications with no interval (about 0.7% at p0=0.005). Counting them as misses, delta coverage is 0.916 and Katz 0.963 (200,000 reps, seed 3). The below −1 share (57.6%) is among defined intervals.
 - The bootstrap disagrees with both intervals at 5/1000 vs 15/1000, so a larger sample size is the real fix, not a better formula.
 - Mutation check on the Katz lower bound (dropping `- 1`): exactly the 2 tests that pin its value failed.
 
