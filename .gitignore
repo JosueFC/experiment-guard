@@ -25,3 +25,4 @@ transform/target/
 transform/logs/
 *.duckdb
 *.duckdb.wal
+logs/
