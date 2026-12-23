@@ -92,6 +92,28 @@ def test_different_seeds_give_different_experiments():
     )
 
 
+@pytest.mark.parametrize("cluster_size", [1, 10])
+def test_draw_order_is_size_then_control_then_treatment(cluster_size):
+    rng = np.random.default_rng(42)
+    total_users = 2 * BASE["n_per_arm"]
+    n_treatment = int(rng.binomial(total_users // cluster_size, 0.5)) * cluster_size
+    n_control = total_users - n_treatment
+    baseline_rate = BASE["baseline_rate"]
+    treatment_rate = baseline_rate * (1 + BASE["relative_lift"])
+    x_control = int(rng.binomial(n_control, baseline_rate))
+    x_treatment = int(rng.binomial(n_treatment, treatment_rate))
+
+    expected = SimulatedExperiment(
+        successes_control=x_control,
+        total_control=n_control,
+        successes_treatment=x_treatment,
+        total_treatment=n_treatment,
+    )
+    actual = simulate_binary_experiment(**BASE, cluster_size=cluster_size, seed=42)
+
+    assert actual == expected
+
+
 # --- Output contract and types -----------------------------------------------
 
 

@@ -25,6 +25,7 @@ from statsmodels.stats import proportion as sm_prop
 from experimentguard import ComparisonResult, two_proportion_ztest
 
 TOL = 1e-10
+REL = 1e-9
 
 # (successes_control, total_control, successes_treatment, total_treatment)
 REFERENCE_CASES = [
@@ -55,7 +56,7 @@ def test_pooled_matches_statsmodels_proportions_ztest(x0, n0, x1, n1):
     z_ref, p_ref = sm_prop.proportions_ztest([x1, x0], [n1, n0])
     result = run(x0, n0, x1, n1, pooled=True)
     assert result.statistic == pytest.approx(z_ref, abs=TOL, rel=0)
-    assert result.p_value == pytest.approx(p_ref, abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(p_ref, rel=REL, abs=0)
 
 
 @pytest.mark.parametrize(("x0", "n0", "x1", "n1"), REFERENCE_CASES)
@@ -63,7 +64,7 @@ def test_unpooled_matches_statsmodels_wald_test(x0, n0, x1, n1):
     ref = sm_prop.test_proportions_2indep(x1, n1, x0, n0, method="wald", compare="diff")
     result = run(x0, n0, x1, n1, pooled=False)
     assert result.statistic == pytest.approx(ref.statistic, abs=TOL, rel=0)
-    assert result.p_value == pytest.approx(ref.pvalue, abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(ref.pvalue, rel=REL, abs=0)
 
 
 @pytest.mark.parametrize("alpha", [0.05, 0.01, 0.10])
@@ -101,7 +102,7 @@ def test_hand_case_equal_n_unpooled():
     result = run(40, 100, 60, 100, pooled=False)
     assert result.difference == pytest.approx(0.2, abs=TOL, rel=0)
     assert result.statistic == pytest.approx(5 / math.sqrt(3), abs=TOL, rel=0)
-    assert result.p_value == pytest.approx(0.003892417122778628, abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(0.003892417122778628, rel=REL, abs=0)
     half_width = Z_975 * math.sqrt(0.0048)
     assert result.ci_lower == pytest.approx(0.2 - half_width, abs=TOL, rel=0)
     assert result.ci_upper == pytest.approx(0.2 + half_width, abs=TOL, rel=0)
@@ -118,7 +119,7 @@ def test_hand_case_equal_n_pooled():
     # The CI does not change: it is always the unpooled Wald interval.
     result = run(40, 100, 60, 100, pooled=True)
     assert result.statistic == pytest.approx(2 * math.sqrt(2), abs=TOL, rel=0)
-    assert result.p_value == pytest.approx(0.0046777349810472576, abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(0.0046777349810472576, rel=REL, abs=0)
     half_width = Z_975 * math.sqrt(0.0048)
     assert result.ci_lower == pytest.approx(0.2 - half_width, abs=TOL, rel=0)
     assert result.ci_upper == pytest.approx(0.2 + half_width, abs=TOL, rel=0)
@@ -145,7 +146,7 @@ def test_hand_case_unequal_n():
         0.1 / math.sqrt(132 / 22500), abs=TOL, rel=0
     )
     assert pooled.p_value == pytest.approx(
-        2 * norm.sf(0.1 / math.sqrt(132 / 22500)), abs=TOL, rel=0
+        2 * norm.sf(0.1 / math.sqrt(132 / 22500)), rel=REL, abs=0
     )
 
 
@@ -167,7 +168,7 @@ def test_negative_effect_gives_negative_z():
     result = run(60, 100, 40, 100, pooled=False)
     assert result.difference == pytest.approx(-0.2, abs=TOL, rel=0)
     assert result.statistic == pytest.approx(-5 / math.sqrt(3), abs=TOL, rel=0)
-    assert result.p_value == pytest.approx(0.003892417122778628, abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(0.003892417122778628, rel=REL, abs=0)
 
 
 @pytest.mark.parametrize("pooled", [False, True])
@@ -181,6 +182,26 @@ def test_zero_standard_error_gives_nan_z_and_p(pooled):
     assert math.isnan(result.p_value)
     assert result.ci_lower == 0
     assert result.ci_upper == 0
+
+
+def test_zero_vs_hundred_percent_is_undefined_only_when_unpooled():
+    # Control 0/100 = 0.0, treatment 100/100 = 1.0, difference = 1.0.
+    # Unpooled SE is 0, so z and p are NaN and the Wald CI collapses to [1, 1];
+    # under p_value < alpha, NaN evaluates to False (not significant).
+    # Pooled rate = (0 + 100) / (100 + 100) = 0.5.
+    # Pooled SE = sqrt(0.5*0.5*(1/100 + 1/100)) = sqrt(0.25*0.02) = sqrt(0.005)
+    #           = 1 / (10 * sqrt(2)) = 0.070710678...
+    # z = 1.0 / (1 / (10 * sqrt(2))) = 10 * sqrt(2) = sqrt(200) = 14.142135624.
+    unpooled = run(0, 100, 100, 100, pooled=False)
+    assert unpooled.difference == 1
+    assert math.isnan(unpooled.statistic)
+    assert math.isnan(unpooled.p_value)
+    assert unpooled.ci_lower == 1
+    assert unpooled.ci_upper == 1
+
+    pooled = run(0, 100, 100, 100, pooled=True)
+    assert pooled.statistic == pytest.approx(10 * math.sqrt(2), abs=TOL, rel=0)
+    assert pooled.p_value < 0.05
 
 
 # --- Result object -----------------------------------------------------------
@@ -307,3 +328,21 @@ def test_se_is_always_unpooled_while_statistics_differ():
     assert unpooled.se == pytest.approx(expected_se, abs=TOL, rel=0)
     assert pooled.se == pytest.approx(expected_se, abs=TOL, rel=0)
     assert unpooled.statistic != pooled.statistic
+
+
+def test_far_tail_p_value_keeps_relative_precision():
+    # Control 400/4,000 = 0.1, treatment 800/4,000 = 0.2, difference = 0.1.
+    # Unpooled variance = 0.1*0.9/4,000 + 0.2*0.8/4,000
+    #                   = (0.09 + 0.16) / 4,000 = 0.25 / 4,000 = 1 / 16,000.
+    # Unpooled SE = sqrt(1 / 16,000) = 1 / (40 * sqrt(10)) = 0.007905694...
+    # z = 0.1 / (1 / (40 * sqrt(10))) = 4 * sqrt(10) = sqrt(160) = 12.649110641.
+    # Two-sided normal p-value = erfc(sqrt(160) / sqrt(2)) = erfc(sqrt(80))
+    #                          = 1.131483790e-36.
+    # 2 * (1 - norm.cdf(z)) rounds norm.cdf(z) to 1.0 and returns 0.0 here,
+    # which would still pass abs=1e-10 but fails rel=1e-9, abs=0.
+    z_expected = math.sqrt(160)
+    expected_p = math.erfc(z_expected / math.sqrt(2))
+
+    result = run(400, 4_000, 800, 4_000)
+
+    assert result.p_value == pytest.approx(expected_p, rel=1e-9, abs=0)

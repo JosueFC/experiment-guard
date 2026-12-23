@@ -135,6 +135,7 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **What I learned**
 - The delta method for a ratio fails when the control count is small: the SE of R grows like 1/√x0, the ratio is skewed, and a symmetric interval can fall below −100%.
 - In my simulation (n=1000/arm, p0=0.005 → p1=0.015, 200,000 reps), delta coverage was 0.923 and Katz 0.970; the delta lower bound was below −1 in 57.6% of reps. At p0=0.4 both were ~0.950.
+- Correction (2026-12-22, finding 15): those rates skipped replications with no interval (about 0.7% at p0=0.005). Counting them as misses, delta coverage is 0.916 and Katz 0.963 (200,000 reps, seed 3). The below −1 share (57.6%) is among defined intervals.
 - The bootstrap disagrees with both intervals at 5/1000 vs 15/1000, so a larger sample size is the real fix, not a better formula.
 - Mutation check on the Katz lower bound (dropping `- 1`): exactly the 2 tests that pin its value failed.
 
@@ -331,3 +332,34 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - Fix 3: the minor audit findings, then tag audit-1-fixed and release v0.1.1.
 - Simulate outcome correlation before Day 21.
 - Second ADEMP plan (Welch, bootstrap, CUPED, misspecification): by Day 20.
+
+## 2026-12-22: Fix 3, part 1 (minor audit findings)
+
+**Done**
+- p-value tests now use a relative tolerance, plus a far-tail z-test case
+  (finding 13). Verified it fails if norm.sf is replaced by 1 - norm.cdf.
+- Added a test that pins the simulator's draw order (finding 14). Verified it
+  fails when the two conversion draws are swapped. Suite: 268 passed.
+
+**Learned**
+- Absolute tolerances break down on tiny p-values, allowing 0.0 to pass when compared with 1e-36.
+
+**Next**
+- Finding 15 (Day 7 coverage helper), 16 (0% vs 100% case) and 18 (packaging,
+  coverage gate, README).
+- Then tag audit-1-fixed and release v0.1.1.
+
+## 2026-12-22: Fix 3, part 2 (minor audit findings)
+
+**Done**
+- Coverage helper counts missing intervals as misses; Day 7 figures corrected
+  (finding 15). Added the 0% vs 100% unpooled test (finding 16).
+- statsmodels is dev-only, the README is in the package metadata and rewritten
+  to match what exists, and CI enforces 90% coverage (finding 18). Suite: 270
+  passed.
+- Recorded from Audit 1 (Day 6 open question): with 900 vs 100 users and SDs of
+  10 vs 30, Student's t rejects 35.9% of A/A tests (200,000 replications,
+  MCSE 0.001). This supports Welch as the default.
+
+**Next**
+- Merge, tag audit-1-fixed and release v0.1.1, then Day 11.

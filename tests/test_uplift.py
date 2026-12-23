@@ -49,10 +49,13 @@ def _bootstrap_relative_lift(
 
 
 def _coverage(method, p0, p1, n, *, reps, seed):
-    """Coverage of the relative-lift interval, over replications where it exists.
+    """Coverage of the relative-lift interval, over all replications.
 
-    Replications with x0 = 0 or x1 = 0 give a NaN interval and are skipped;
-    their count is returned so the caller can see how many there were.
+    Replications with x0 = 0 or x1 = 0 give a NaN interval, which counts as not
+    covering the true lift (docs/ademp.md, Amendment 1).
+
+    Returns (coverage, share of defined intervals with a lower bound below -1,
+    number of defined intervals).
     """
     rng = np.random.default_rng(seed)
     x0s = rng.binomial(n, p0, size=reps)
@@ -66,7 +69,7 @@ def _coverage(method, p0, p1, n, *, reps, seed):
         defined += 1
         covered += res.rel_ci_lower <= true_lift <= res.rel_ci_upper
         below_minus_one += res.rel_ci_lower < -1
-    return covered / defined, below_minus_one / defined, defined
+    return covered / reps, below_minus_one / defined, defined
 
 
 # --- Hand-calculated case ----------------------------------------------------
@@ -169,14 +172,24 @@ def test_linear_delta_undercovers_when_control_rate_is_small():
     # Measured offline with 200_000 replications: delta covers ~0.92 and its
     # lower bound is below -1 in ~58% of them; Katz covers ~0.97 (conservative).
     reps = 20_000
-    d_cov, d_below, d_n = _coverage("delta", 0.005, 0.015, 1_000, reps=reps, seed=3)
+    d_cov, d_below, _ = _coverage("delta", 0.005, 0.015, 1_000, reps=reps, seed=3)
     k_cov, k_below, _ = _coverage("katz", 0.005, 0.015, 1_000, reps=reps, seed=3)
 
-    mcse = math.sqrt(0.95 * 0.05 / d_n)  # Monte Carlo SE of a coverage rate
+    mcse = math.sqrt(0.95 * 0.05 / reps)  # Monte Carlo SE of a coverage rate
     assert d_cov < 0.95 - 5 * mcse
     assert d_below > 0.3
     assert k_below == 0
     assert k_cov > d_cov
+
+
+def test_coverage_counts_missing_intervals_as_misses():
+    # With p0 = 0.005, p1 = 0.5 and n = 100, P(x0 >= 1) is only ~0.39, so most
+    # replications yield a NaN interval and cannot cover the true lift.
+    reps = 2_000
+    cov, _, defined = _coverage("katz", 0.005, 0.5, 100, reps=reps, seed=3)
+
+    assert defined < reps / 2
+    assert cov <= defined / reps
 
 
 # --- Degenerate counts -------------------------------------------------------

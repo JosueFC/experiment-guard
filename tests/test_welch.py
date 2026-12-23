@@ -15,8 +15,8 @@ def assert_matches_scipy(
     treatment: np.ndarray,
     *,
     alpha: float = 0.05,
-    p_abs: float = TOL,
-    p_rel: float = 0,
+    p_abs: float = 0,
+    p_rel: float = 1e-9,
 ) -> ComparisonResult:
     # SciPy computes mean(a) - mean(b), so treatment goes first to match
     # the project's treatment - control convention.
@@ -65,7 +65,7 @@ def test_one_constant_sample_matches_scipy():
     control = np.full(50, 19.99)
     treatment = rng.normal(25, 5, 80)
 
-    result = assert_matches_scipy(control, treatment, p_rel=1e-9, p_abs=0)
+    result = assert_matches_scipy(control, treatment)
     assert math.isfinite(result.statistic)
 
 
