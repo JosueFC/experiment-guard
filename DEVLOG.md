@@ -374,3 +374,27 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Retry OSF; download the exploratory file only and record its SHA-256.
 - Write the download tests and script against local files.
+
+## 2026-12-23: Day 11 (Upworthy exploratory data)
+
+**Done**
+- scripts/download_upworthy.py downloads the exploratory file from OSF
+  (osf.io/jd64p) and checks it against OSF's published SHA-256. 4 tests.
+- 22,666 rows (one per package), 4,873 tests, 2013-01-26 to 2015-04-29. No nulls
+  in test id, created_at, impressions or clicks; no row has clicks > impressions.
+- The file has no problem column. Derived it from created_at (2013-06-25 to
+  2014-01-10 inclusive): 4,278 rows and 1,050 tests (21.5%; the site reports 22%
+  for the archive). No test is mixed. 3,823 tests remain unflagged.
+- Median impressions per arm: 3,118 unflagged, 3,197 flagged.
+
+**Columns**
+- column00: unnamed, probably an exported row number. created_at, updated_at:
+  timestamps. clickability_test_id: test key. impressions, clicks: counts per
+  package. test_week: integer. winner, first_place: booleans.
+
+**Learned**
+- Two-arm tests are rare. Only 127 of 4,873 tests have two arms, so the two-arm count-dispersion check cannot be applied to most of the archive.
+
+**Next**
+- Day 12: dbt staging models.
+- Before Day 15: amend the plan with a multi-arm definition of the check.
