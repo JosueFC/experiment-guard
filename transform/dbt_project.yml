@@ -1,0 +1,13 @@
+name: experimentguard
+version: "1.0.0"
+profile: experimentguard
+
+model-paths: ["models"]
+
+models:
+  experimentguard:
+    staging:
+      +materialized: view
+
+flags:
+  send_anonymous_usage_stats: false

@@ -1,0 +1,38 @@
+version: 2
+
+models:
+  - name: stg_upworthy__packages
+    description: >
+      One row per package (arm) from the Upworthy Research Archive exploratory
+      split, with explicit types and a row-level problem-window flag.
+    columns:
+      - name: package_id
+        description: Source row index (column00); tested for uniqueness as a key.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: test_id
+        description: Test identifier (clickability_test_id); repeats across arms.
+        data_tests:
+          - not_null
+
+      - name: created_at
+        description: Package creation timestamp (source timezone-naive timestamp).
+        data_tests:
+          - not_null
+
+      - name: impressions
+        description: Total impressions recorded for the package.
+        data_tests:
+          - not_null
+
+      - name: clicks
+        description: Total clicks recorded for the package.
+        data_tests:
+          - not_null
+
+      - name: problem
+        description: True for packages created from 2013-06-25 through 2014-01-10.
+        data_tests:
+          - not_null

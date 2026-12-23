@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: upworthy
+    description: Upworthy Research Archive, exploratory split only (CC BY 4.0).
+    tables:
+      - name: packages
+        description: >
+          One row per package (one headline and image shown in a test),
+          downloaded by scripts/download_upworthy.py.
+        config:
+          meta:
+            # Relative to the folder dbt runs from, which is transform/.
+            external_location: >
+              read_csv('../data/raw/upworthy-archive-exploratory-packages-03.12.2020.csv')
