@@ -417,3 +417,26 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - Day 13: the rest of the dbt work.
 - Before Day 15: amend the plan with a multi-arm definition of the dispersion
   check.
+
+## Day 13: dbt marts (2026-12-23)
+
+**Done**
+- Added `fct_arms` (one row per arm: impressions, clicks, click rate).
+- Added `fct_tests` (one row per test: number of arms, total impressions,
+  flagged-window indicator, arm design).
+- Added `unique`, `not_null`, `relationships` and `accepted_values` tests.
+- `dbt build`: PASS=23 (3 models, 20 tests).
+- Generated dbt docs; lineage runs from the source through staging to both marts.
+
+**Decisions**
+- Staging stays a view; marts are tables, since later analysis reads them repeatedly.
+
+**Checks**
+- 4,873 tests, 22,666 arms, 1,050 tests in the flagged window, 127 two-arm tests.
+
+**Notes**
+- dbt must be run from `transform/`.
+
+**Next**
+- Day 14: sample ratio mismatch (SRM) check.
+- Before Day 15: amend the analysis plan with a multi-arm count-dispersion definition.
