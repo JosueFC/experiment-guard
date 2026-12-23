@@ -1,0 +1,76 @@
+version: 2
+
+models:
+  - name: fct_arms
+    description: >
+      One row per package (arm) with impressions, clicks, and click rate.
+      Materialized as a table for directory-independent reads.
+    columns:
+      - name: package_id
+        description: Primary key identifying each arm (from column00).
+        data_tests:
+          - unique
+          - not_null
+
+      - name: test_id
+        description: Foreign key to fct_tests.test_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_tests')
+                field: test_id
+
+      - name: impressions
+        description: Total impressions recorded for the arm.
+        data_tests:
+          - not_null
+
+      - name: clicks
+        description: Total clicks recorded for the arm.
+        data_tests:
+          - not_null
+
+      - name: click_rate
+        description: >
+          Clicks divided by impressions, or NULL when impressions is zero
+          (intentionally nullable, so not_null is omitted).
+
+  - name: fct_tests
+    description: >
+      One row per test summarizing arm count, total impressions, flagged-window
+      status, and arm design. Materialized as a table.
+    columns:
+      - name: test_id
+        description: Primary key identifying each experiment test.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: n_arms
+        description: Number of package rows belonging to the test.
+        data_tests:
+          - not_null
+
+      - name: total_impressions
+        description: Sum of impressions across all arms in the test.
+        data_tests:
+          - not_null
+
+      - name: in_flagged_window
+        description: >
+          True if any arm in the test was created from 2013-06-25 through
+          2014-01-10.
+        data_tests:
+          - not_null
+
+      - name: arm_design
+        description: >
+          Test arm layout: single_arm, two_arm, or multi_arm.
+        data_tests:
+          # single_arm is deliberately omitted so any 1-arm test breaks this
+          # check before downstream two-arm diagnostics run.
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['two_arm', 'multi_arm']
