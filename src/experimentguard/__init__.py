@@ -1,4 +1,5 @@
 from experimentguard.bootstrap import BootstrapResult, bootstrap_diff_means
+from experimentguard.dispersion import DispersionResult, count_dispersion_test
 from experimentguard.means import welch_ttest
 from experimentguard.power import sample_size_two_proportions
 from experimentguard.proportions import two_proportion_ztest
@@ -11,10 +12,12 @@ __version__ = "0.1.0"
 __all__ = [
     "BootstrapResult",
     "ComparisonResult",
+    "DispersionResult",
     "LiftResult",
     "SimulatedExperiment",
     "__version__",
     "bootstrap_diff_means",
+    "count_dispersion_test",
     "proportion_lift",
     "sample_size_two_proportions",
     "simulate_binary_experiment",

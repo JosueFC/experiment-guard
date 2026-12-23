@@ -34,29 +34,39 @@ def simulate_binary_experiment(
     *,
     baseline_rate: float,
     relative_lift: float,
-    n_control: int,
-    n_treatment: int,
+    n_per_arm: int,
+    cluster_size: int = 1,
     seed: int | np.random.Generator | None = None,
 ) -> SimulatedExperiment:
     """Simulate one two-arm experiment with a known true relative lift.
 
     The control arm converts at ``baseline_rate`` and the treatment arm at
-    ``baseline_rate * (1 + relative_lift)``. Only the aggregate counts are
-    simulated (``rng.binomial``), which is all the proportion tests need. Use
-    ``relative_lift=0.0`` for an A/A experiment.
+    ``baseline_rate * (1 + relative_lift)``. Each of ``2 * n_per_arm`` users is
+    assigned to treatment independently with probability 0.5, so arm sizes are
+    random (docs/ademp.md, Amendment 1). With ``cluster_size`` above 1, whole
+    clusters are assigned instead, which leaves the expected arm size unchanged
+    and multiplies its variance by ``cluster_size``. Conversions are still
+    independent between users (outcome correlation is not simulated).
+
+    Only the aggregate counts are simulated (``rng.binomial``), which is all the
+    proportion tests need. Use ``relative_lift=0.0`` for an A/A experiment.
 
     Args:
         baseline_rate: Control conversion rate, strictly between 0 and 1.
         relative_lift: True relative lift of treatment over control. Must be
             finite and greater than -1, with
             ``baseline_rate * (1 + relative_lift) <= 1``.
-        n_control: Number of control users, a positive integer.
-        n_treatment: Number of treatment users, a positive integer.
+        n_per_arm: Expected (planned) users per arm, a positive integer. The
+            realized sizes add to ``2 * n_per_arm``. For very small values an
+            arm can be empty, which ``two_proportion_ztest`` rejects.
+        cluster_size: Users per assignment cluster, a positive integer that
+            divides ``2 * n_per_arm``. The default, 1, assigns each user
+            individually.
         seed: Seed or random generator passed to ``np.random.default_rng``.
             Passing an ``int`` creates a fresh generator (identical calls
             repeat); passing an existing ``Generator`` uses it directly and
-            advances its state across calls. The control count is drawn first,
-            then the treatment count.
+            advances its state across calls. Draw order: number of treatment
+            clusters, control conversions, treatment conversions.
 
     Returns:
         A frozen :class:`SimulatedExperiment` with plain Python ``int`` fields.
@@ -64,8 +74,9 @@ def simulate_binary_experiment(
     Raises:
         ValueError: If ``baseline_rate`` is not strictly between 0 and 1; if
             ``relative_lift`` is not finite and greater than -1; if the
-            treatment rate would exceed 1; or if either group size is not a
-            positive integer.
+            treatment rate would exceed 1; if ``n_per_arm`` or ``cluster_size`` is
+            not a positive integer; or if ``2 * n_per_arm`` is not divisible by
+            ``cluster_size``.
     """
     # Written this way, NaN also fails the range check.
     if not 0 < baseline_rate < 1:
@@ -75,8 +86,12 @@ def simulate_binary_experiment(
         raise ValueError(
             f"relative_lift must be greater than -1 and finite, got {relative_lift}"
         )
-    n_ctrl = _check_positive_int("n_control", n_control)
-    n_trt = _check_positive_int("n_treatment", n_treatment)
+    n = _check_positive_int("n_per_arm", n_per_arm)
+    m = _check_positive_int("cluster_size", cluster_size)
+    if (2 * n) % m != 0:
+        raise ValueError(
+            f"2 * n_per_arm ({2 * n}) must be divisible by cluster_size ({m})"
+        )
 
     target_rate = baseline_rate * (1 + relative_lift)
     if target_rate > 1:
@@ -86,6 +101,8 @@ def simulate_binary_experiment(
         )
 
     rng = np.random.default_rng(seed)
+    n_trt = int(rng.binomial(2 * n // m, 0.5)) * m
+    n_ctrl = 2 * n - n_trt
     successes_control = int(rng.binomial(n_ctrl, baseline_rate))
     successes_treatment = int(rng.binomial(n_trt, target_rate))
 

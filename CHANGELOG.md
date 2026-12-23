@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `welch_ttest` now raises `ValueError` on NaN or infinite input instead of
+  returning NaN.
+
+### Added
+- `simulate_binary_experiment` accepts `cluster_size` to assign whole clusters
+  to an arm.
+- `count_dispersion_test` checks a batch of two-arm experiments for clumped
+  assignment and returns a `DispersionResult`.
+
+### Changed
+- **Breaking:** `simulate_binary_experiment` takes `n_per_arm` and assigns users
+  to arms at random, replacing `n_control` and `n_treatment`.
+- **Breaking:** `two_proportion_ztest` now uses the unpooled standard error by
+  default, so its p-value and confidence interval agree. Pass `pooled=True`
+  for the previous behaviour.
+- **Breaking:** `ComparisonResult` now requires `alpha`, `se` and `pooled`, and
+  rejects an unknown `method` or a pooled Welch result.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

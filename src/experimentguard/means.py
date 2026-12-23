@@ -15,10 +15,12 @@ def _as_sample(name: str, values: ArrayLike) -> np.ndarray:
         raise ValueError(f"{name} must be 1-dimensional, got shape {arr.shape}")
     if arr.size < 2:
         raise ValueError(f"{name} must contain at least 2 observations, got {arr.size}")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} must contain only finite values")
     return arr
 
 
-def _degenerate_result(difference: float) -> ComparisonResult:
+def _degenerate_result(difference: float, alpha: float) -> ComparisonResult:
     # The standard error is zero, so the test statistic is undefined.
     return ComparisonResult(
         method="welch",
@@ -28,6 +30,9 @@ def _degenerate_result(difference: float) -> ComparisonResult:
         p_value=math.nan,
         ci_lower=difference,
         ci_upper=difference,
+        alpha=alpha,
+        se=0.0,
+        pooled=False,
     )
 
 
@@ -57,7 +62,8 @@ def welch_ttest(
 
     Raises:
         ValueError: If either input is not 1-dimensional, has fewer than 2
-            observations, or ``alpha`` is not strictly between 0 and 1.
+            observations or contains NaN or infinity, or ``alpha`` is not
+            strictly between 0 and 1.
     """
     # 1. Convert both inputs to float arrays
     ctrl = _as_sample("control", control)
@@ -76,7 +82,7 @@ def welch_ttest(
     # 3. Difference (treatment - control)
     difference = float(np.mean(trt) - np.mean(ctrl))
     if const_c and const_t:
-        return _degenerate_result(difference)
+        return _degenerate_result(difference, alpha)
 
     # 4. Squared standard errors v = s^2 / n, and the standard error
     v_c = 0.0 if const_c else float(np.var(ctrl, ddof=1)) / n_c
@@ -84,7 +90,7 @@ def welch_ttest(
     se = math.sqrt(v_c + v_t)
     if se == 0:
         # Not constant, but the variances underflowed to zero.
-        return _degenerate_result(difference)
+        return _degenerate_result(difference, alpha)
 
     statistic = difference / se
 
@@ -104,4 +110,7 @@ def welch_ttest(
         p_value=p_value,
         ci_lower=difference - half_width,
         ci_upper=difference + half_width,
+        alpha=alpha,
+        se=se,
+        pooled=False,
     )

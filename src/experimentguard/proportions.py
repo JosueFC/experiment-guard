@@ -15,7 +15,7 @@ def two_proportion_ztest(
     successes_treatment: int,
     total_treatment: int,
     alpha: float = 0.05,
-    pooled: bool = True,
+    pooled: bool = False,
 ) -> ComparisonResult:
     """Two-sided z-test for the difference between two independent proportions.
 
@@ -27,16 +27,22 @@ def two_proportion_ztest(
         successes_treatment: Number of treatment units that converted.
         total_treatment: Number of treatment units.
         alpha: The confidence interval has level 1 - alpha.
-        pooled: If True (default), the z statistic and p-value use the pooled
-            standard error, as in statsmodels' ``proportions_ztest``. If False,
-            they use the unpooled (Wald) standard error, which is the naive
-            analysis pre-registered in docs/ademp.md. The confidence interval
-            always uses the unpooled standard error.
+        pooled: If False (default), the z statistic and p-value use the
+            unpooled (Wald) standard error, matching the returned interval so
+            both agree on significance at ``alpha`` (when the standard error is
+            positive); this is the naive analysis pre-registered in
+            docs/ademp.md. If True, they use the pooled standard error, as in
+            statsmodels' ``proportions_ztest``, which assumes a shared rate
+            under the null and can disagree with the interval near ``alpha``,
+            especially with unequal arm sizes. The confidence interval always
+            uses the unpooled standard error.
 
     Returns:
         A frozen :class:`ComparisonResult` with ``method="z"`` and ``df=None``.
-        When the standard error is zero (for example both arms at 0%),
-        ``statistic`` and ``p_value`` are NaN.
+        When both observed rates are 0% or 100% (including 0% vs 100%), the
+        unpooled standard error is zero: the interval collapses to the observed
+        difference and, with pooled=False, ``statistic`` and ``p_value`` are
+        NaN.
 
     Raises:
         ValueError: If a count is not an integer, a total is not positive, a
@@ -79,4 +85,7 @@ def two_proportion_ztest(
         p_value=p_value,
         ci_lower=difference - half_width,
         ci_upper=difference + half_width,
+        alpha=alpha,
+        se=se_unpooled,
+        pooled=pooled,
     )

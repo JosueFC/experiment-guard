@@ -102,3 +102,50 @@ def test_swapping_arms_flips_signs_and_swaps_ci():
     assert ba.p_value == pytest.approx(ab.p_value, abs=TOL, rel=0)
     assert ba.ci_lower == pytest.approx(-ab.ci_upper, abs=TOL, rel=0)
     assert ba.ci_upper == pytest.approx(-ab.ci_lower, abs=TOL, rel=0)
+
+
+def test_records_alpha_pooled_and_se():
+    result = welch_ttest([1.0, 2.0, 3.0], [2.0, 3.0, 5.0], alpha=0.01)
+
+    assert result.alpha == 0.01
+    assert result.pooled is False
+    assert result.statistic == pytest.approx(
+        result.difference / result.se, abs=TOL, rel=0
+    )
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("arm", ["control", "treatment"])
+def test_non_finite_values_raise(arm, bad):
+    samples = {"control": [1.0, 2.0, 3.0], "treatment": [2.0, 3.0, 5.0]}
+    samples[arm][1] = bad
+    with pytest.raises(ValueError, match=rf"{arm} must contain only finite values"):
+        welch_ttest(**samples)
+
+
+@pytest.mark.parametrize("arm", ["control", "treatment"])
+def test_2d_sample_raises(arm):
+    samples = {"control": [1.0, 2.0, 3.0], "treatment": [2.0, 3.0, 5.0]}
+    samples[arm] = [[1.0, 2.0], [3.0, 4.0]]
+    with pytest.raises(ValueError, match=rf"{arm} must be 1-dimensional"):
+        welch_ttest(**samples)
+
+
+@pytest.mark.parametrize("alpha", [0, 1, 1.5])
+def test_alpha_outside_unit_interval_raises(alpha):
+    with pytest.raises(ValueError, match=r"alpha must be between 0 and 1"):
+        welch_ttest(
+            control=[1.0, 2.0, 3.0],
+            treatment=[2.0, 3.0, 5.0],
+            alpha=alpha,
+        )
+
+
+@pytest.mark.parametrize("arm", ["control", "treatment"])
+def test_single_observation_sample_raises(arm):
+    samples = {"control": [1.0, 2.0, 3.0], "treatment": [2.0, 3.0, 5.0]}
+    samples[arm] = [1.0]
+    with pytest.raises(
+        ValueError, match=rf"{arm} must contain at least 2 observations"
+    ):
+        welch_ttest(**samples)
