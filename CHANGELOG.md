@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Fixed
 - `welch_ttest` now raises `ValueError` on NaN or infinite input instead of
   returning NaN.
@@ -25,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the previous behaviour.
 - **Breaking:** `ComparisonResult` now requires `alpha`, `se` and `pooled`, and
   rejects an unknown `method` or a pooled Welch result.
+- `statsmodels` is now a development dependency only; installing the package no
+  longer pulls it in.
 
 ## [0.1.0] - 2026-12-20
 
@@ -39,5 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sample_size_two_proportions`: per-group sample size for a two-proportion test from a baseline rate and a relative minimum detectable effect.
 - `simulate_binary_experiment` and `SimulatedExperiment`: seeded simulator for binary-outcome experiments with a known true relative lift, validated by a 10,000-run A/A test (rejection rate within 5% ± 2 Monte Carlo standard errors) and a power check against the sample-size calculator.
 
-[Unreleased]: https://github.com/JosueFC/experiment-guard/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/JosueFC/experiment-guard/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/JosueFC/experiment-guard/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/JosueFC/experiment-guard/releases/tag/v0.1.0

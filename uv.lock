@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -153,12 +153,11 @@ wheels = [
 
 [[package]]
 name = "experimentguard"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
-    { name = "statsmodels" },
 ]
 
 [package.dev-dependencies]
@@ -167,13 +166,13 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
+    { name = "statsmodels" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "scipy", specifier = ">=1.18.1" },
-    { name = "statsmodels", specifier = ">=0.15.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -182,6 +181,7 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.7" },
+    { name = "statsmodels", specifier = ">=0.15.0" },
 ]
 
 [[package]]

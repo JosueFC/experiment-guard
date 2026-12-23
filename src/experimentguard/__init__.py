@@ -7,7 +7,7 @@ from experimentguard.results import ComparisonResult
 from experimentguard.simulate import SimulatedExperiment, simulate_binary_experiment
 from experimentguard.uplift import LiftResult, proportion_lift
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "BootstrapResult",
