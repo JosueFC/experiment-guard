@@ -363,3 +363,14 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Merge, tag audit-1-fixed and release v0.1.1, then Day 11.
+
+## 2026-12-22: Day 11 started (Upworthy data), blocked
+
+**Done**
+- Created feat/upworthy-download. No data downloaded yet.
+- OSF (osf.io/jd64p) was unavailable during COS system maintenance (posted
+  2026-12-22 21:27 EST): the API returned 500 and the project pages showed
+  "Page Not Found".
+**Next**
+- Retry OSF; download the exploratory file only and record its SHA-256.
+- Write the download tests and script against local files.
