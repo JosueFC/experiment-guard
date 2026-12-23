@@ -309,3 +309,25 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Then finding 9 (welch_ttest NaN/inf) and random assignment in simulate.py.
 - Finding 16: test the 0% vs 100% unpooled case (Fix 3).
+
+
+## 2026-12-22: Fix 2, part 2 (count-dispersion check)
+
+**Done**
+- Added count_dispersion_test, the batch check for clumped assignment from
+  Amendment 1, and exported it from the package root.
+- Tested it on two hand-worked cases, against the simulator (a clustered set is
+  flagged; the false alarm rate under random assignment is within 1% +/- 2
+  MCSE) and on invalid input. Suite: 265 passed.
+
+**Learned**
+- Centring the z-scores separates the two failures: a shift shared by every
+  experiment is left to the SRM check, and only excess spread counts as
+  clumping. This cancellation is exact only for equal-sized experiments.
+- Bad input can look like a clean result: a NaN p-value is never below alpha,
+  so the check has to raise instead.
+
+**Next**
+- Fix 3: the minor audit findings, then tag audit-1-fixed and release v0.1.1.
+- Simulate outcome correlation before Day 21.
+- Second ADEMP plan (Welch, bootstrap, CUPED, misspecification): by Day 20.
