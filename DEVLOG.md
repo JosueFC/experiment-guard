@@ -463,3 +463,25 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Before Day 15: amend the analysis plan with a multi-arm count-dispersion
   definition.
+
+## Day 15: set-level checks (2026-12-24)
+
+**Done**
+- Added and merged Amendment 2 to the analysis plan before writing any code (#25).
+- Added `setlevel.py`: pooled dispersion (primary), imbalance count
+  (secondary) and the expected-count-below-5 exclusion. 336 tests pass.
+
+**Decisions**
+- Flagged results report only Amendment 2's claim; counts alone cannot say
+  why they vary.
+- Equal intended shares only, for now.
+- Kept the two-arm `count_dispersion_test`, although the plan no longer uses it.
+
+**Checks**
+- On synthetic data, null and clumps-of-10 firing rates fall within the test
+  bounds.
+- No set-level statistic has been computed on Upworthy.
+
+**Next**
+- Day 15b: count-only block (scenarios 271-286), pass rule on the null cells,
+  then tag `setlevel-frozen`.
