@@ -4,6 +4,13 @@ from experimentguard.means import welch_ttest
 from experimentguard.power import sample_size_two_proportions
 from experimentguard.proportions import two_proportion_ztest
 from experimentguard.results import ComparisonResult
+from experimentguard.setlevel import (
+    ImbalanceCountResult,
+    PooledDispersionResult,
+    eligible_tests,
+    imbalance_count_check,
+    pooled_dispersion_check,
+)
 from experimentguard.simulate import SimulatedExperiment, simulate_binary_experiment
 from experimentguard.srm import SRMResult, srm_check
 from experimentguard.uplift import LiftResult, proportion_lift
@@ -14,12 +21,17 @@ __all__ = [
     "BootstrapResult",
     "ComparisonResult",
     "DispersionResult",
+    "ImbalanceCountResult",
     "LiftResult",
+    "PooledDispersionResult",
     "SRMResult",
     "SimulatedExperiment",
     "__version__",
     "bootstrap_diff_means",
     "count_dispersion_test",
+    "eligible_tests",
+    "imbalance_count_check",
+    "pooled_dispersion_check",
     "proportion_lift",
     "sample_size_two_proportions",
     "simulate_binary_experiment",

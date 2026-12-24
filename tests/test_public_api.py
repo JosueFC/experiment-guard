@@ -18,6 +18,11 @@ EXPECTED_PUBLIC_API = (
     "srm_check",
     "two_proportion_ztest",
     "welch_ttest",
+    "ImbalanceCountResult",
+    "PooledDispersionResult",
+    "eligible_tests",
+    "imbalance_count_check",
+    "pooled_dispersion_check",
 )
 
 
