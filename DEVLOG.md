@@ -440,3 +440,26 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Day 14: sample ratio mismatch (SRM) check.
 - Before Day 15: amend the analysis plan with a multi-arm count-dispersion definition.
+
+## Day 14: sample ratio mismatch check (2026-12-23)
+
+**Done**
+- Added `srm_check` (chi-square goodness of fit, 2 or more arms, equal shares
+  by default, alpha = 0.001). 324 tests pass.
+- Added `scripts/run_srm.py` and ran it on every exploratory test.
+
+**Results (exploratory split)**
+
+| Group | Tests | Flagged | Rate | Predicted before running |
+|---|---|---|---|---|
+| Flagged window | 1,050 | 735 | 70.0% | 20-60% |
+| Outside window | 3,823 | 18 | 0.5% | 1-10% |
+
+**Notes**
+- Assumes equal intended allocation; the archive documents no fixed scheme.
+- Outside the window, 18 flags exceeds the about 4 expected by chance. Cause unknown.
+- The window is a date-based label, not a per-test diagnosis.
+
+**Next**
+- Before Day 15: amend the analysis plan with a multi-arm count-dispersion
+  definition.
