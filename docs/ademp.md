@@ -1,9 +1,10 @@
 # Simulation study plan (ADEMP)
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
-before any results have been seen. **Amended on 2026-12-21; see
-[Amendment 1](#amendment-1--2026-12-21).** The original text below is
-unchanged; each passage that Amendment 1 changes carries a note pointing to it.
+before any results have been seen. **Amended on 2026-12-21 and 2026-12-23; see
+[Amendment 1](#amendment-1--2026-12-21) and
+[Amendment 2](#amendment-2--2026-12-23).** The original text below is
+unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
 checks against experiments whose true effect and failures are known. It follows
@@ -59,6 +60,11 @@ cannot be tuned to the results.
 > unpooled z-test. Aim 2's clustered-assignment item is split into clumped
 > assignment (detected by a count-dispersion test) and outcome correlation
 > (the source of harm). Aim 4 is removed.
+>
+> **Amended (Amendment 2, changes 1 and 2):** the clumped-assignment item
+> becomes "excess count dispersion across a set of experiments", measured by
+> two set-level checks. They claim only that counts vary more than random
+> equal assignment allows, not that assignment was clumped.
 
 **Out of scope for this study:** the multiple testing check and the duplicate
 and missing events checks. They need a different data-generating mechanism
@@ -194,6 +200,11 @@ the bias the SRM check is meant to warn about.
 
 > **Amended (Amendment 1, change 2):** for the count-dispersion check,
 > "failure present" means m > 1.
+>
+> **Amended (Amendment 2, changes 2 and 5):** for the set-level checks, each
+> mechanism in the count-only block is reported separately, with no
+> "correct cause" measure. The SRM check's false-alarm rate is measured only
+> in scenarios with m = 1 and λ = 0.
 
 ## Methods
 
@@ -223,6 +234,10 @@ replication, so comparisons between methods use common random numbers.
 > **Amended (Amendment 1, change 2):** the ANOVA F-test is replaced by a
 > count-dispersion test on sets of M = 20 experiments, which flags when
 > p < 0.01.
+>
+> **Amended (Amendment 2, change 1):** Amendment 1's statistic is replaced by
+> two label-free set-level checks: pooled dispersion (primary) and a count of
+> imbalanced tests (secondary).
 
 The peeking check is deterministic given the look log, so its detection rate is
 1 and its false alarm rate is 0 by construction. They will be reported as a
@@ -253,6 +268,9 @@ Every reported performance value will carry its MCSE.
 
 > **Amended (Amendment 1, change 2):** for the count-dispersion check, the
 > unit is a set of experiments, and n_sim is the number of sets.
+>
+> **Amended (Amendment 2, change 3):** the count-only block runs 10,000 sets
+> per scenario.
 
 ## Number of replications per scenario
 
@@ -321,6 +339,10 @@ claim the study makes about it, which is the size of the inflation.
 > **Amended (Amendment 1, change 2):** the count-dispersion check runs on
 > 4,000 sets of 20 experiments per scenario, giving an MCSE of 0.0016 for a
 > false-alarm rate of 0.01 and at most 0.0079 for detection.
+>
+> **Amended (Amendment 2, change 3):** count-dispersion sets inside the 270
+> two-arm scenarios are dropped. The set-level checks are evaluated in a
+> separate count-only block with 10,000 sets of 20 per scenario.
 
 ### Compute
 
@@ -350,6 +372,10 @@ not change any result because each scenario has its own random stream.
 > users** over 8,000 replications, 11% more than before. The count-dispersion
 > sets add 270 × 4,000 × 20 = 21.6 million draws of arm counts only, which
 > cost little.
+>
+> **Amended (Amendment 2, change 3):** those sets are replaced by the
+> count-only block: 16 × 10,000 × 20 = 3.2 million experiments of arm counts
+> only.
 
 ## Reproducibility and seeds
 
@@ -371,6 +397,11 @@ not change any result because each scenario has its own random stream.
 > `SeedSequence(20261215).spawn(270)`, always created fresh. Scenario k
 > (1–270) uses child k − 1. Count-dispersion sets use `child.spawn(1)[0]`;
 > the main replications keep using the child itself.
+>
+> **Amended (Amendment 2, change 4):** the call becomes
+> `SeedSequence(20261215).spawn(286)`. Scenarios 1–270 keep exactly the
+> streams they had, and the count-only block uses children 270–285. The
+> `child.spawn(1)[0]` streams are no longer used.
 
 ## Amendments
 
@@ -473,3 +504,155 @@ No other performance results have been seen.
     committed before their simulation code. Effects in this plan stay
     power-calibrated. The second plan draws realistic effects from the
     Upworthy empirical-Bayes step.
+
+### Amendment 2 — 2026-12-23
+
+**Reason.** On Day 14, the Upworthy exploratory split turned out not to fit the
+count-dispersion statistic defined in Amendment 1. The split has 4,873 tests
+and 22,666 arms, but only 127 tests have two arms, and its arms carry no
+control or treatment labels that mean the same thing across tests. Amendment
+1's statistic, a signed deviation of the treatment share from 0.5, needs a
+labelled treatment arm in a two-arm test. A review of a draft of this
+amendment (not committed) also found that the statistic does not fully cancel
+a steady loss of treatment users when test sizes vary, because the shift in
+each test's z grows with the square root of its size. This amendment replaces
+it with two checks that need no labels, work for any number of arms, and make
+a narrower claim. It is made before any count-dispersion statistic has been
+computed on Upworthy, and before any pilot or main simulation runs.
+
+**Results and information known before this amendment.**
+
+- Per-test SRM chi-square against equal shares, flagging at p < 0.001, on the
+  exploratory split (Day 14): 735 of 1,050 tests (70.0%) inside the authors'
+  flagged date window, and 18 of 3,823 (0.5%) outside it. Outside the window,
+  about 3.8 flags are expected under equal allocation; 18 or more has a
+  probability of about 1 in 8 million.
+- Descriptive counts of the exploratory split: tests, arms, and the number of
+  two-arm tests.
+- The archive authors' explanation: a misconfigured third-party cache that
+  likely served one arm at a time, so assignment came in blocks of time; and
+  that the window's dates were found by examining imbalanced tests, probably
+  across the whole archive, including the unopened confirmatory split.
+- A reviewer's synthetic scratch simulation, using no Upworthy data, computed:
+  Amendment 1's statistic firing in 74% of sets under a steady 5% treatment
+  loss with varying test sizes (nominal 1%); for the pooled statistic below
+  with M = 20 and clumps of 2, power of 54% with two arms and 98% with five;
+  for the count of imbalanced tests below, 61% in the five-arm case; the share
+  of five-arm tests with SRM p < 0.001 under clumps of 10 (76%, and 65% with
+  four arms); and a pooled ratio of about 2.7 when one arm of five loses 5% at
+  16,500 impressions.
+
+No count-dispersion statistic has been computed on Upworthy, no simulation
+results from this plan have been seen, and the confirmatory split has not been
+downloaded.
+
+**Changes.**
+
+1. **Two label-free set-level checks (replaces Amendment 1, change 2.3).** For
+   experiment i with kᵢ ≥ 2 arms, let Xᵢ be its SRM chi-square statistic
+   against the intended shares (equal unless stated), with dfᵢ = kᵢ − 1, and
+   pᵢ its p-value. For a set of M = 20 experiments:
+   1. **Pooled dispersion (primary).** Compare ΣXᵢ with a chi-square
+      distribution on Σdfᵢ degrees of freedom; flag when p < 0.01. Report
+      φ = ΣXᵢ / Σdfᵢ, which is close to 1 under random equal assignment.
+   2. **Count of imbalanced tests (secondary).** Count the experiments with
+      pᵢ < 0.5 and compare with Binomial(20, 0.5); flag at 16 or more, an
+      exact level of 0.59%. One badly broken experiment cannot trigger this
+      check on its own.
+
+   An experiment with any arm whose expected count is below 5 is excluded
+   before sets are formed, and the number excluded is reported.
+
+2. **The claim (replaces Amendment 1, changes 2.3 and 2.4 on this point).**
+   With interchangeable arms, counts alone cannot tell clumped assignment
+   from arm-specific loss or unequal intended shares. When either check fires,
+   ExperimentGuard reports exactly this, and nothing stronger:
+
+   > Counts in this set vary more than independent, equal-probability
+   > assignment allows. Possible causes include clumped assignment,
+   > arm-specific loss and unequal intended shares. Counts alone cannot say
+   > which.
+
+   No comparison of large and small tests is used to attribute a cause:
+   time-based clumps grow with traffic, so such a comparison would misattribute
+   them. A test of homogeneity across experiments, which can separate some
+   causes when arm labels mean the same thing in every test, is recorded as
+   future work for labelled data; it is not part of this study.
+
+3. **A count-only block (replaces Amendment 1, change 2.5).** The set-level
+   checks are evaluated in 16 scenarios that simulate arm counts only, 10,000
+   sets of 20 experiments each. In every scenario, each experiment's total
+   size is drawn from the exploratory split's distribution of total
+   impressions per test.
+
+   | Factor | Levels |
+   |---|---|
+   | Arms per experiment | always 2; drawn from the exploratory split's distribution of arms per test |
+   | Mechanism | the 8 levels below |
+
+   Mechanisms, applied to every experiment in the set unless stated:
+   1. none (random equal assignment);
+   2. fixed clumps of 2 users, each clump assigned to an arm at random;
+   3. fixed clumps of 10 users;
+   4. partial clumping: 10 of the 20 experiments in each set use clumps of 2,
+      the rest none;
+   5. time-block clumps: each experiment's users arrive in 1,000 consecutive
+      blocks of equal size (at least 1 user), each block assigned to one arm
+      at random, so clumps grow with traffic;
+   6. steady loss: each user of one arm is lost with probability 0.01 (the
+      treatment arm with 2 arms; a randomly chosen arm otherwise);
+   7. unequal intended shares: one arm's intended share is 10% larger than
+      each other arm's (52.4% to 47.6% with two arms), analysed against equal
+      shares;
+   8. one broken experiment: one experiment per set uses clumps of 10, the
+      rest none.
+
+   The firing rate of each check is reported for every mechanism, with its
+   MCSE: at most 0.005 at 10,000 sets, 0.0010 for a rate of 0.01 and 0.0008
+   for a rate of 0.0059.
+
+   **Pass rule.** The null cells are mechanism 1 at both arm settings. Each
+   check passes a null cell if its false-alarm rate lies within z × MCSE of its
+   nominal level (0.01 for pooled dispersion, 0.0059 for the count check), with
+   z = 2.50, Bonferroni adjusted for 4 comparisons (2 cells × 2 checks). If a
+   null cell fails, that check is not run on Upworthy until the cause is found
+   and recorded in a further amendment.
+
+   The count-dispersion sets inside the 270 two-arm scenarios, defined in
+   Amendment 1, are dropped. The correlation block keeps clumps of 10 to
+   measure the harm of outcome correlation (Aim 3).
+
+4. **Numbering and seeds (extends Amendment 1, change 9).** The count-only
+   block is scenarios 271–286, with the arm setting varying slowest and the
+   mechanism fastest, in the order listed. Seeds come from
+   `SeedSequence(20261215).spawn(286)`, created fresh in every run; scenario k
+   uses child k − 1. A child's stream depends only on its index, so scenarios
+   1–270 keep exactly the streams they had under Amendment 1.
+
+5. **SRM false alarms (clarifies Aim 2).** Clumped assignment also raises the
+   per-experiment SRM statistic. The SRM check's false-alarm rate is
+   therefore measured only in scenarios with m = 1 and λ = 0. Its firing rate
+   in the correlation block is reported as its response to clumping.
+
+6. **Applying the checks to Upworthy.** The rules for forming sets are fixed
+   here, before any set-level statistic is computed on Upworthy:
+   1. Order tests by their creation timestamp; break ties by test identifier,
+      ascending.
+   2. Divide them into three segments: before, inside and after the authors'
+      flagged window.
+   3. Within each segment, after the exclusions in change 1, form consecutive,
+      non-overlapping sets of 20. A set never crosses a segment boundary. An
+      incomplete final set in a segment is dropped, and its size is reported.
+   4. For each segment, report the share of sets flagged by each check, with
+      a binomial 95% interval, and φ over all the segment's tests, with a 95%
+      interval from resampling sets. φ over a whole segment is an estimate,
+      not a test: with thousands of degrees of freedom, even φ = 1.03 would
+      be "significant".
+   5. The inside-window segment is a **positive control**, not evidence: the
+      window was found by looking for imbalance. The open question is whether
+      the segments before and after the window show excess dispersion.
+
+7. **Order of work.** Simulate the count-only block; check the pass rule;
+   freeze the code with a git tag; run the checks once on the exploratory
+   split; commit `docs/confirmatory_plan.md`; only then download the
+   confirmatory split.
