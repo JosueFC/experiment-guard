@@ -7,6 +7,7 @@ EXPECTED_PUBLIC_API = (
     "ComparisonResult",
     "DispersionResult",
     "LiftResult",
+    "SRMResult",
     "SimulatedExperiment",
     "__version__",
     "bootstrap_diff_means",
@@ -14,6 +15,7 @@ EXPECTED_PUBLIC_API = (
     "proportion_lift",
     "sample_size_two_proportions",
     "simulate_binary_experiment",
+    "srm_check",
     "two_proportion_ztest",
     "welch_ttest",
 )
