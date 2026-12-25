@@ -52,3 +52,21 @@ def clump_groups(
 
     q, r = np.divmod(totals, blocks)
     return blocks - r, q, r, q + 1
+
+
+def assign_counts(
+    rng: np.random.Generator,
+    groups: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
+    shares: np.ndarray,
+) -> np.ndarray:
+    """Assign clumps to arms at random; return (n_tests, k) user counts.
+
+    ``groups`` is the output of clump_groups for tests that all have
+    ``k = len(shares)`` arms. Group a is drawn before group b; the draw order is
+    part of what a seed means.
+    """
+    n_a, s_a, n_b, s_b = groups
+    # [:, None] lines each test's clump size up with its row of arm counts.
+    counts_a = rng.multinomial(n_a, shares) * s_a[:, None]
+    counts_b = rng.multinomial(n_b, shares) * s_b[:, None]
+    return counts_a + counts_b

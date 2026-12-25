@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 from scipy.stats import chi2
 
-from experimentguard.countblock import clump_groups, set_decisions, srm_statistics
+from experimentguard.countblock import (
+    assign_counts,
+    clump_groups,
+    set_decisions,
+    srm_statistics,
+)
 from experimentguard.setlevel import imbalance_count_check, pooled_dispersion_check
 from experimentguard.srm import srm_check
 
@@ -256,3 +261,83 @@ def test_clump_groups_preserves_total_with_mixed_size_array():
 def test_clump_groups_requires_exactly_one_mode(totals, kwargs):
     with pytest.raises(ValueError):
         clump_groups(totals, **kwargs)
+
+
+# --- Random clump assignment -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("totals", "clump_kwargs", "shares"),
+    [
+        pytest.param(
+            np.array([5, 10, 45, 500, 2_345, 10_000]),
+            {"size": 10},
+            np.array([0.5, 0.5]),
+            id="equal-2arm-size-10",
+        ),
+        pytest.param(
+            np.array([2_345, 2_345, 500, 12]),
+            {"size": np.array([10, 1, 7, 20])},
+            np.array([0.5, 0.5]),
+            id="equal-2arm-mixed-size",
+        ),
+        pytest.param(
+            np.array([45, 999, 1_000, 2_345, 10_000]),
+            {"blocks": 1_000},
+            np.full(5, 0.2),
+            id="equal-5arm-blocks-1000",
+        ),
+        pytest.param(
+            np.array([45, 1_000, 2_345, 2_500]),
+            {"blocks": 1_000},
+            np.array([1, 1.1]) / 2.1,
+            id="unequal-2arm-blocks-1000",
+        ),
+    ],
+)
+def test_assign_counts_preserves_total_users(totals, clump_kwargs, shares):
+    rng = np.random.default_rng(42)
+    groups = clump_groups(totals, **clump_kwargs)
+
+    counts = assign_counts(rng, groups, shares)
+
+    assert counts.shape == (len(totals), len(shares))
+    assert np.issubdtype(counts.dtype, np.integer)
+    assert np.all(counts >= 0)
+    np.testing.assert_array_equal(counts.sum(axis=1), totals)
+
+
+@pytest.mark.parametrize(
+    ("clump_size", "expected_var"),
+    [
+        pytest.param(1, 250.0, id="individual-var-250"),
+        pytest.param(10, 2_500.0, id="clumps-of-10-var-2500"),
+    ],
+)
+def test_assign_counts_clumping_inflates_variance(clump_size, expected_var):
+    # N = 1,000, equal two-arm split:
+    #   size = 1:  Var(X) = 1,000 * 0.5 * 0.5 = 250
+    #   size = 10: 100 clumps of 10 -> Var(10 * C) = 10^2 * (100 * 0.5 * 0.5) = 2,500
+    # Over 20,000 tests the sample variance RSE is ~sqrt(2 / 19,999) ~= 1%.
+    rng = np.random.default_rng(42)
+    totals = np.full(20_000, 1_000)
+    groups = clump_groups(totals, size=clump_size)
+
+    counts = assign_counts(rng, groups, np.array([0.5, 0.5]))
+
+    assert np.var(counts[:, 0], ddof=1) == pytest.approx(expected_var, rel=0.05)
+
+
+def test_assign_counts_respects_unequal_shares():
+    # Mechanism 7 shares: 1 : 1.1 -> second arm receives 1.1 / 2.1 ~= 52.38%.
+    # Using N = 2,500 with 1,000 blocks puts 1,000 users in group a (s_a = 2)
+    # and 1,500 users in group b (s_b = 3), exercising shares on both groups.
+    rng = np.random.default_rng(42)
+    totals = np.full(2_000, 2_500)
+    groups = clump_groups(totals, blocks=1_000)
+    shares = np.array([1, 1.1]) / 2.1
+
+    counts = assign_counts(rng, groups, shares)
+    second_arm_share = float(np.mean(counts[:, 1] / totals))
+
+    assert second_arm_share == pytest.approx(1.1 / 2.1, abs=0.003)
