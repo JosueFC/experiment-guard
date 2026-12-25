@@ -527,3 +527,27 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Run once from clean main, then tag if it passes
+
+## Day 15b, part 2: frozen count-only run (2026-12-24)
+
+**Done**
+- Ran scenarios 271-286 once from clean `main` at `1541061`. Rates with MCSE are
+  in `docs/count_block.md`; every set's decisions are saved.
+
+**Results**
+- Both checks pass both null cells: pooled 85 and 104 flags (76-124 allowed),
+  count 69 and 56 (40-78 allowed).
+- The pooled check flags at least as often as the count check in every failure
+  mechanism.
+- A steady 1% loss is hard to detect: pooled flags 14.1% of sets with two arms
+  and 3.3% with drawn arms.
+- Arm shares that differ by 10% make both checks fire in every set, so results
+  on Upworthy depend on the equal-allocation assumption.
+
+**Prediction check**
+- Held. Count rate for mechanism 4: 2.6% and 9.6%; for mechanism 8: 0.93% and
+  1.02%. Pooled gap: 1.0 point with two arms, 13.7 with drawn arms.
+
+**Next**
+- Write the Upworthy set-formation code, using synthetic data only, then Audit 2.
+- No set-level statistic has been computed on Upworthy.
