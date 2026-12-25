@@ -21,7 +21,8 @@ aggregated as (
         cast(sum(impressions) as bigint) as total_impressions,
         -- Flag the entire test if any arm falls in the problem window (safer
         -- than bool_and if a test ever straddles the boundary).
-        bool_or(problem) as in_flagged_window
+        bool_or(problem) as in_flagged_window,
+        min(created_at) as first_created_at
     from packages
     group by test_id
 
@@ -38,7 +39,8 @@ final as (
             when n_arms = 1 then 'single_arm'
             when n_arms = 2 then 'two_arm'
             else 'multi_arm'
-        end as arm_design
+        end as arm_design,
+        first_created_at
     from aggregated
 
 )
