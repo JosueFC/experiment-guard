@@ -8,6 +8,7 @@ from experimentguard.countblock import (
     assign_counts,
     clump_groups,
     set_decisions,
+    simulate_statistics,
     srm_statistics,
 )
 from experimentguard.setlevel import imbalance_count_check, pooled_dispersion_check
@@ -341,3 +342,37 @@ def test_assign_counts_respects_unequal_shares():
     second_arm_share = float(np.mean(counts[:, 1] / totals))
 
     assert second_arm_share == pytest.approx(1.1 / 2.1, abs=0.003)
+
+
+# --- Mechanisms --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mechanism", "phi"),
+    [
+        pytest.param("none", 1, id="none"),
+        pytest.param("clumps_2", 2, id="clumps-2"),
+        pytest.param("clumps_10", 10, id="clumps-10"),
+        # Amendment 2, change 3: 10 tests with clumps of 2 and 10 ordinary.
+        pytest.param("partial", 1.5, id="partial"),
+        # 500 blocks of 16 + 500 of 17: (500 * 16**2 + 500 * 17**2) / 16,500 = 545 / 33.
+        pytest.param("time_blocks", 545 / 33, id="time-blocks"),
+        # Post-loss p0 = 1 / 1.99, p1 = 0.99 / 1.99, E[N'] = 16,500 * 0.995.
+        pytest.param("steady_loss", 1.4145, id="steady-loss"),
+        # Weights [1, 1.1] -> p1 = 1.1 / 2.1 -> 4*p0*p1 + 4*N*(p1 - 0.5)**2.
+        pytest.param("unequal_shares", 38.4127, id="unequal-shares"),
+        # Amendment 2, change 3: 1 test with clumps of 10 and 19 ordinary.
+        pytest.param("one_broken", 1.45, id="one-broken"),
+    ],
+)
+def test_mechanism_dispersion_matches_theory(mechanism, phi):
+    # Expected phi per test is (n_a * s_a**2 + n_b * s_b**2) / N.
+    rng = np.random.default_rng(42)
+    shape = (2_000, 20)
+
+    statistics = simulate_statistics(
+        rng, mechanism, np.full(shape, 2), np.full(shape, 16_500)
+    )
+
+    # Two-arm tests have df = 1, so phi is the mean statistic.
+    assert statistics.mean() == pytest.approx(phi, rel=0.05)

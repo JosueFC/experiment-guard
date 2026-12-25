@@ -17,6 +17,8 @@ from scipy.stats import chi2
 POOLED_ALPHA = 0.01
 IMBALANCED_P = 0.5
 
+TESTS_PER_SET = 20
+
 
 def srm_statistics(counts: np.ndarray) -> np.ndarray:
     """Equal-share SRM chi-square per row of an (n_tests, k) count array."""
@@ -70,3 +72,35 @@ def assign_counts(
     counts_a = rng.multinomial(n_a, shares) * s_a[:, None]
     counts_b = rng.multinomial(n_b, shares) * s_b[:, None]
     return counts_a + counts_b
+
+
+def simulate_statistics(
+    rng: np.random.Generator, mechanism: str, arms: np.ndarray, totals: np.ndarray
+) -> np.ndarray:
+    """Simulate (n_sets, 20) tests and return their SRM statistics."""
+    position = np.arange(TESTS_PER_SET)
+    clumping = {
+        "none": {"size": 1},
+        "clumps_2": {"size": 2},
+        "clumps_10": {"size": 10},
+        "partial": {"size": np.where(position < 10, 2, 1)},
+        "time_blocks": {"blocks": 1_000},
+        "steady_loss": {"size": 1},
+        "unequal_shares": {"size": 1},
+        "one_broken": {"size": np.where(position == 0, 10, 1)},
+    }
+    groups = clump_groups(totals, **clumping[mechanism])
+
+    statistics = np.empty(totals.shape)
+    for k in np.unique(arms):
+        mask = arms == k
+        weights = np.ones(k)
+        if mechanism == "unequal_shares":
+            weights[-1] = 1.1
+        counts = assign_counts(
+            rng, tuple(g[mask] for g in groups), weights / weights.sum()
+        )
+        if mechanism == "steady_loss":
+            counts[:, -1] -= rng.binomial(counts[:, -1], 0.01)
+        statistics[mask] = srm_statistics(counts)
+    return statistics
