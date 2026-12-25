@@ -1,9 +1,10 @@
 # Simulation study plan (ADEMP)
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
-before any results have been seen. **Amended on 2026-12-21 and 2026-12-23; see
-[Amendment 1](#amendment-1--2026-12-21) and
-[Amendment 2](#amendment-2--2026-12-23).** The original text below is
+before any results have been seen. **Amended on 2026-12-21, 2026-12-23 and
+2026-12-25; see [Amendment 1](#amendment-1--2026-12-21),
+[Amendment 2](#amendment-2--2026-12-23) and
+[Amendment 3](#amendment-3--2026-12-25).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -652,7 +653,43 @@ downloaded.
       window was found by looking for imbalance. The open question is whether
       the segments before and after the window show excess dispersion.
 
+   > **Clarified (Amendment 3, changes 1, 2 and 3):** the creation timestamp,
+   > the segment boundaries, missing timestamps and the tests that φ covers
+   > are defined there.
+
 7. **Order of work.** Simulate the count-only block; check the pass rule;
    freeze the code with a git tag; run the checks once on the exploratory
    split; commit `docs/confirmatory_plan.md`; only then download the
    confirmatory split.
+
+### Amendment 3 — 2026-12-25
+
+**Reason.** Amendment 2, change 6 leaves some details of set formation open.
+They are fixed here, before the set-formation code is written.
+
+**Results and information known before this amendment.** Everything disclosed in
+Amendment 2, and the count-only block results (`docs/count_block.md`): both
+checks passed both null cells. In the exploratory split, no arm lacks a
+`created_at`, and no test has arms both inside and outside the flagged window
+(Day 11), so the "any arm" rule in change 2 cannot affect that split. The
+exploratory file has no `problem` column; the project derives the window from
+the authors' published dates. No set-level statistic has been computed on
+Upworthy, and the confirmatory split has not been downloaded.
+
+**Changes (all clarify Amendment 2, change 6).**
+
+1. **Creation timestamp.** A test's creation timestamp is the earliest
+   `created_at` among its arms. Ties are broken by test identifier, compared as
+   text in Python's default string order. Tests with no `created_at` on any arm
+   are excluded before segments are formed, and their number is reported.
+2. **Segments.** The window runs from 2013-06-25 through 2014-01-10 inclusive,
+   using the calendar date of `created_at` as stored, with no time zone
+   conversion (the archive documents its time zone as unknown). A test is
+   inside if any of its arms was created in the window. Otherwise it is before
+   if its creation timestamp's date is earlier than 2013-06-25, and after if
+   not. If the confirmatory file carries the archive's own `problem` flag,
+   these dates still define the segments, and the number of tests on which the
+   two disagree is reported.
+3. **φ over a segment.** φ and its interval use only the tests in complete
+   sets. Tests in a dropped final set are left out of both, and their number
+   is reported.
