@@ -515,9 +515,15 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - A test can agree with wrong code: I had clumps of 10 instead of 2 for partial
   clumping, in both places. Settings must be checked against the plan.
 
-**Prediction**
-- Mechanisms 4 and 8 have similar dispersion (1.5 and 1.45). The check that
-  separates them will be ..., because ...
+**Prediction (from chi-square theory, before the run)**
+- Mechanisms 4 and 8 have similar dispersion (1.5 and 1.45). The imbalance
+  count should separate them, because it counts how many tests have p < 0.5 and
+  ignores how large any one statistic is.
+- Mechanism 8 breaks one test, so its count rate stays below 1%. Mechanism 4
+  raises ten tests' chance of p < 0.5: about 3% of sets flagged with two arms
+  and 8-10% with drawn arms.
+- The pooled check should barely separate them with two arms, and by roughly
+  10-15 points with drawn arms.
 
 **Next**
 - Run once from clean main, then tag if it passes
