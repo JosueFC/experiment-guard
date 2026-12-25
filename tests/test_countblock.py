@@ -376,3 +376,19 @@ def test_mechanism_dispersion_matches_theory(mechanism, phi):
 
     # Two-arm tests have df = 1, so phi is the mean statistic.
     assert statistics.mean() == pytest.approx(phi, rel=0.05)
+
+
+def test_mixed_arms_and_totals_return_to_the_right_test():
+    # With 1,000 blocks and totals that are multiples of 1,000, every block has
+    # total / 1,000 users, so E[statistic] = (total / 1,000) * (k - 1).
+    rng = np.random.default_rng(42)
+    shape = (5_000, 20)
+    arms = rng.choice([2, 3, 5], size=shape)
+    totals = rng.choice([5_000, 20_000], size=shape)
+
+    statistics = simulate_statistics(rng, "time_blocks", arms, totals)
+
+    for k in (2, 3, 5):
+        for total in (5_000, 20_000):
+            cell = statistics[(arms == k) & (totals == total)]
+            assert cell.mean() == pytest.approx(total / 1_000 * (k - 1), rel=0.05)
