@@ -485,3 +485,45 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Day 15b: count-only block (scenarios 271-286), pass rule on the null cells,
   then tag `setlevel-frozen`.
+
+## Day 15b, part 1: count-only simulation code (2026-12-24)
+
+**Done**
+- Exported arms and total impressions per test to
+  `data/derived/upworthy_test_sizes.csv`.
+- Added `countblock.py`: vectorised SRM, set-level decisions, clump groups, arm
+  assignment and the 8 mechanisms. 400 tests pass.
+
+**Decisions (made before any scenario was run)**
+- Draw arms and totals as a pair from the same real test.
+- Mechanism 6 always takes the loss from the last arm.
+- The pass rule uses the MCSE at the nominal rate: 76-124 flags for pooled,
+  40-78 for the count check.
+
+**Checks**
+- 4,873 tests, 127 with two arms, none with one. Arms add up to 22,666.
+- Smallest average is 21.5 impressions per arm, so the below-5 rule excludes
+  no test.
+- Vectorised decisions match the scalar checks that will run on Upworthy.
+- Average dispersion matches theory for all 8 mechanisms (two arms, made-up
+  sizes).
+- No set-level statistic has been computed on Upworthy, and no scenario has
+  been run.
+
+**Learned**
+- Clumps of m multiply the expected SRM statistic by m.
+- A test can agree with wrong code: I had clumps of 10 instead of 2 for partial
+  clumping, in both places. Settings must be checked against the plan.
+
+**Prediction (from chi-square theory, before the run)**
+- Mechanisms 4 and 8 have similar dispersion (1.5 and 1.45). The imbalance
+  count should separate them, because it counts how many tests have p < 0.5 and
+  ignores how large any one statistic is.
+- Mechanism 8 breaks one test, so its count rate stays below 1%. Mechanism 4
+  raises ten tests' chance of p < 0.5: about 3% of sets flagged with two arms
+  and 8-10% with drawn arms.
+- The pooled check should barely separate them with two arms, and by roughly
+  10-15 points with drawn arms.
+
+**Next**
+- Run once from clean main, then tag if it passes
