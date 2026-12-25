@@ -104,3 +104,16 @@ def simulate_statistics(
             counts[:, -1] -= rng.binomial(counts[:, -1], 0.01)
         statistics[mask] = srm_statistics(counts)
     return statistics
+
+
+# Amendment 2, change 3, in the plan's order: scenario numbers depend on it.
+MECHANISMS = (
+    "none",
+    "clumps_2",
+    "clumps_10",
+    "partial",
+    "time_blocks",
+    "steady_loss",
+    "unequal_shares",
+    "one_broken",
+)
