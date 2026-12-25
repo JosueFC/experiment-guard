@@ -551,3 +551,31 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Write the Upworthy set-formation code, using synthetic data only, then Audit 2.
 - No set-level statistic has been computed on Upworthy.
+
+## Day 15c, part 1: set-formation rules and timestamp (2026-12-25)
+
+**Done**
+- Merged Amendment 3 (#29) before writing any set-formation code.
+- Added `first_created_at` to `fct_tests`, with a `not_null` test. `dbt build`:
+  PASS=24.
+
+**Decisions**
+- A test is dated by its earliest arm, and ties are broken by id as text.
+- A test is inside the window if any arm is. Dates are compared as stored,
+  because the archive's time zone is unknown.
+- φ covers complete sets only.
+- The exploratory file has no `problem` column, so dates define the window, not
+  the archive's flag.
+
+**Checks**
+- No sets have been formed and no set-level statistic has been computed on
+  Upworthy.
+
+**Open**
+- The `not_null` tests would stop the build on a missing timestamp, but
+  Amendment 3 says to exclude and count. Settle this in
+  `docs/confirmatory_plan.md`.
+
+**Next**
+- Write `tests/test_setformation.py`, then `setformation.py`, on synthetic data
+  only. Then Audit 2.
