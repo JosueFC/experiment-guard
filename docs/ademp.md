@@ -1,9 +1,10 @@
 # Simulation study plan (ADEMP)
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
-before any results have been seen. **Amended on 2026-12-21 and 2026-12-23; see
-[Amendment 1](#amendment-1--2026-12-21) and
-[Amendment 2](#amendment-2--2026-12-23).** The original text below is
+before any results have been seen. **Amended on 2026-12-21, 2026-12-23 and
+2026-12-25; see [Amendment 1](#amendment-1--2026-12-21),
+[Amendment 2](#amendment-2--2026-12-23) and
+[Amendment 3](#amendment-3--2026-12-25).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -651,6 +652,10 @@ downloaded.
    5. The inside-window segment is a **positive control**, not evidence: the
       window was found by looking for imbalance. The open question is whether
       the segments before and after the window show excess dispersion.
+
+   > **Clarified (Amendment 3, changes 1, 2 and 3):** the creation timestamp,
+   > the segment boundaries, missing timestamps and the tests that φ covers
+   > are defined there.
 
 7. **Order of work.** Simulate the count-only block; check the pass rule;
    freeze the code with a git tag; run the checks once on the exploratory
