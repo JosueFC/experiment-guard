@@ -32,3 +32,23 @@ def set_decisions(
     pooled_p = chi2.sf(statistics.sum(axis=1), df.sum(axis=1))
     n_imbalanced = (chi2.sf(statistics, df) < IMBALANCED_P).sum(axis=1)
     return pooled_p < POOLED_ALPHA, n_imbalanced
+
+
+def clump_groups(
+    totals: np.ndarray,
+    *,
+    size: int | np.ndarray | None = None,
+    blocks: int | np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return (n_a, s_a, n_b, s_b): n_a clumps of size s_a, n_b of size s_b."""
+    if (size is None) == (blocks is None):
+        raise ValueError("Pass exactly one of size or blocks.")
+
+    totals = np.asarray(totals)
+    if size is not None:
+        q, r = np.divmod(totals, size)
+        s_a = np.broadcast_to(size, totals.shape)
+        return q, s_a, np.ones_like(totals), r
+
+    q, r = np.divmod(totals, blocks)
+    return blocks - r, q, r, q + 1

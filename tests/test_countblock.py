@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.stats import chi2
 
-from experimentguard.countblock import set_decisions, srm_statistics
+from experimentguard.countblock import clump_groups, set_decisions, srm_statistics
 from experimentguard.setlevel import imbalance_count_check, pooled_dispersion_check
 from experimentguard.srm import srm_check
 
@@ -140,3 +140,119 @@ def test_imbalanced_threshold_is_one_half(p_value, n_imbalanced):
     _, actual_imbalanced = set_decisions(statistics, df)
 
     assert actual_imbalanced.tolist() == [n_imbalanced]
+
+
+# --- Clump grouping helper ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("totals", "kwargs", "expected"),
+    [
+        pytest.param(
+            np.array([2_345]),
+            {"size": 10},
+            (np.array([234]), np.array([10]), np.array([1]), np.array([5])),
+            id="2345-size-10",
+        ),
+        pytest.param(
+            np.array([2_345]),
+            {"blocks": 1_000},
+            (np.array([655]), np.array([2]), np.array([345]), np.array([3])),
+            id="2345-into-1000-blocks",
+        ),
+        pytest.param(
+            np.array([45]),
+            {"blocks": 1_000},
+            (np.array([955]), np.array([0]), np.array([45]), np.array([1])),
+            id="45-into-1000-blocks",
+        ),
+        pytest.param(
+            np.array([2_345, 2_345]),
+            {"size": np.array([10, 1])},
+            (
+                np.array([234, 2_345]),
+                np.array([10, 1]),
+                np.array([1, 1]),
+                np.array([5, 0]),
+            ),
+            id="mixed-sizes-per-test",
+        ),
+    ],
+)
+def test_clump_groups_hand_calculated(totals, kwargs, expected):
+    actual = clump_groups(totals, **kwargs)
+
+    assert len(actual) == 4
+    for got, exp in zip(actual, expected, strict=True):
+        assert got.shape == totals.shape
+        np.testing.assert_array_equal(got, exp)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"size": 1}, id="size-1"),
+        pytest.param({"size": 10}, id="size-10"),
+        pytest.param({"size": 1_000}, id="size-1000"),
+        pytest.param({"blocks": 1}, id="blocks-1"),
+        pytest.param({"blocks": 10}, id="blocks-10"),
+        pytest.param({"blocks": 1_000}, id="blocks-1000"),
+    ],
+)
+def test_clump_groups_preserves_total_users(kwargs):
+    # Include totals below 1,000, exact multiples, block boundaries, and a 2D
+    # array alongside random sizes spanning small and large experiments.
+    rng = np.random.default_rng(42)
+    edge_totals = np.array(
+        [1, 9, 10, 11, 45, 500, 999, 1_000, 1_001, 2_345, 10_000],
+        dtype=int,
+    )
+    random_totals = rng.integers(1, 50_001, size=500)
+    totals = np.concatenate([edge_totals, random_totals])
+
+    for arr in (totals, np.array([[45, 999, 1_000], [1_001, 2_345, 10_000]])):
+        n_a, s_a, n_b, s_b = clump_groups(arr, **kwargs)
+
+        for part in (n_a, s_a, n_b, s_b):
+            assert part.shape == arr.shape
+            assert np.all(part >= 0)
+        np.testing.assert_array_equal(n_a * s_a + n_b * s_b, arr)
+        if "blocks" in kwargs:
+            np.testing.assert_array_equal(n_a + n_b, kwargs["blocks"])
+            np.testing.assert_array_equal(s_b - s_a, 1)
+        else:
+            assert np.all(s_b < kwargs["size"])
+
+
+def test_clump_groups_preserves_total_with_mixed_size_array():
+    rng = np.random.default_rng(42)
+    totals = rng.integers(1, 50_001, size=(10, 20))
+    sizes = rng.choice(np.array([1, 2, 5, 10, 50, 1_000]), size=totals.shape)
+
+    n_a, s_a, n_b, s_b = clump_groups(totals, size=sizes)
+
+    for part in (n_a, s_a, n_b, s_b):
+        assert part.shape == totals.shape
+        assert np.all(part >= 0)
+    np.testing.assert_array_equal(n_a * s_a + n_b * s_b, totals)
+    assert np.all(s_b < sizes)
+
+
+@pytest.mark.parametrize(
+    ("totals", "kwargs"),
+    [
+        pytest.param(np.array([2_345]), {}, id="neither-given"),
+        pytest.param(np.array([2_345]), {"size": None, "blocks": None}, id="both-none"),
+        pytest.param(
+            np.array([2_345]), {"size": 10, "blocks": 1_000}, id="both-scalars"
+        ),
+        pytest.param(
+            np.array([2_345, 2_345]),
+            {"size": np.array([10, 1]), "blocks": 1_000},
+            id="array-size-and-blocks",
+        ),
+    ],
+)
+def test_clump_groups_requires_exactly_one_mode(totals, kwargs):
+    with pytest.raises(ValueError):
+        clump_groups(totals, **kwargs)
