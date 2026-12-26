@@ -551,3 +551,55 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Write the Upworthy set-formation code, using synthetic data only, then Audit 2.
 - No set-level statistic has been computed on Upworthy.
+
+## Day 15c, part 1: set-formation rules and timestamp (2026-12-25)
+
+**Done**
+- Merged Amendment 3 (#29) before writing any set-formation code.
+- Added `first_created_at` to `fct_tests`, with a `not_null` test. `dbt build`:
+  PASS=24.
+
+**Decisions**
+- A test is dated by its earliest arm, and ties are broken by id as text.
+- A test is inside the window if any arm is. Dates are compared as stored,
+  because the archive's time zone is unknown.
+- φ covers complete sets only.
+- The exploratory file has no `problem` column, so dates define the window, not
+  the archive's flag.
+
+**Checks**
+- No sets have been formed and no set-level statistic has been computed on
+  Upworthy.
+
+**Open**
+- The `not_null` tests would stop the build on a missing timestamp, but
+  Amendment 3 says to exclude and count. Settle this in
+  `docs/confirmatory_plan.md`.
+
+**Next**
+- Write `tests/test_setformation.py`, then `setformation.py`, on synthetic data
+  only. Then Audit 2.
+
+## Day 15c, part 2: set-formation code (2026-12-25)
+
+**Done**
+- Added `setformation.py`: sort by time then id, split into segments, exclude,
+  then cut into sets of 20. It returns the sets, the dropped tests and the
+  number excluded for each segment, and one count of tests with no timestamp.
+- 16 tests on synthetic records; 416 tests pass in total.
+
+**Decisions**
+- A repeated id, or a flag that contradicts the date, raises `ValueError`. Flag
+  and date come from the same rows, so a contradiction means an upstream bug.
+
+**Learned**
+- My first tests passed on code that sorted by id only, because my made-up ids
+  followed time order. Test data must be able to tell right code from wrong.
+
+**Checks**
+- No sets have been formed and no set-level statistic has been computed on
+  Upworthy.
+
+**Next**
+- Write the rest of Amendment 2, change 6 (marts to records, flagged shares and
+  φ with intervals) on synthetic data, then Audit 2.

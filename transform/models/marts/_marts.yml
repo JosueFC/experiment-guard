@@ -74,3 +74,10 @@ models:
           - accepted_values:
               arguments:
                 values: ['two_arm', 'multi_arm']
+
+      - name: first_created_at
+        description: >
+          Earliest created_at timestamp among the test's arms, stored without
+          a time zone.
+        data_tests:
+          - not_null
