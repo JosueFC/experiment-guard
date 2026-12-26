@@ -1,10 +1,11 @@
 # Simulation study plan (ADEMP)
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
-before any results have been seen. **Amended on 2026-12-21, 2026-12-23 and
-2026-12-25; see [Amendment 1](#amendment-1--2026-12-21),
-[Amendment 2](#amendment-2--2026-12-23) and
-[Amendment 3](#amendment-3--2026-12-25).** The original text below is
+before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
+2026-12-25 and 2026-12-26; see [Amendment 1](#amendment-1--2026-12-21),
+[Amendment 2](#amendment-2--2026-12-23),
+[Amendment 3](#amendment-3--2026-12-25) and
+[Amendment 4](#amendment-4--2026-12-26).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -656,6 +657,10 @@ downloaded.
    > **Clarified (Amendment 3, changes 1, 2 and 3):** the creation timestamp,
    > the segment boundaries, missing timestamps and the tests that φ covers
    > are defined there.
+   >
+   > **Clarified (Amendment 4, changes 1 to 5):** both intervals, a sensitivity
+   > interval for clustering in time, the resampling seeds and the treatment of
+   > segments with few or no complete sets are defined there.
 
 7. **Order of work.** Simulate the count-only block; check the pass rule;
    freeze the code with a git tag; run the checks once on the exploratory
@@ -693,3 +698,68 @@ Upworthy, and the confirmatory split has not been downloaded.
 3. **φ over a segment.** φ and its interval use only the tests in complete
    sets. Tests in a dropped final set are left out of both, and their number
    is reported.
+
+### Amendment 4 — 2026-12-26
+
+**Reason.** Amendment 2, change 6.4 asks for a binomial interval and a
+resampling interval but does not define them, or say what to report for a
+segment with few or no complete sets. These details are fixed here, before the
+code that computes them is written.
+
+**Results and information known before this amendment.** Everything disclosed in
+Amendments 2 and 3. Synthetic scratch checks, using no Upworthy data, also
+computed:
+
+- the exact coverage of 95% intervals for a true flagged share of 0.0059 or
+  0.01, with 20, 52, 95 and 190 sets: 11% to 85% for Wald, 89% to 98% for
+  Wilson, and at least 98% for Clopper–Pearson;
+- the coverage of the φ interval in change 2 (1,500 replications, MCSE at most
+  1.3 percentage points): with 2, 3, 20 and 52 sets, 50%, 76%, 92% and 94%
+  under random equal assignment, and 35%, 49%, 91% and 94% when a fifth of
+  sets, scattered at random, have three times the dispersion;
+- the same coverage when those bad sets come in runs of about 4 (1,500
+  replications of 1,000 resamples, 40 to 190 sets): 58% to 64% for the φ
+  interval in change 2, 73% to 83% for the sensitivity interval in change 3,
+  and 62% to 67% for the Clopper–Pearson interval.
+
+No sets have been formed and no set-level statistic has been computed on
+Upworthy, and the confirmatory split has not been downloaded.
+
+**Changes (all clarify Amendment 2, change 6.4).**
+
+1. **Share of sets flagged.** The 95% interval is the exact Clopper–Pearson
+   interval, with the segment's complete sets as the trials. It is chosen over
+   Wilson because, for independent sets, its coverage never falls below 95%,
+   and the shares of interest may be close to the nominal levels, where
+   Wilson's can.
+2. **φ over a segment.** The 95% interval is a percentile bootstrap over sets.
+   Each of 10,000 resamples draws, with replacement, as many complete sets as
+   the segment has, and recomputes φ = ΣXᵢ / Σdfᵢ over their tests. The
+   interval is `numpy.quantile(phis, [0.025, 0.975], method="linear")`.
+3. **Clustering in time.** Sets are formed in date order, and a fault that
+   lasts for weeks affects neighbouring sets together. The intervals in changes
+   1 and 2 treat sets as independent, so if dispersion is clustered in time,
+   both are too narrow. As a sensitivity analysis, a second φ interval is
+   always reported beside the first. It resamples runs of 4 consecutive sets:
+   with S complete sets, each resample draws ⌈S/4⌉ starting sets with
+   replacement, takes 4 consecutive sets from each, continuing from the last
+   set to the first, and keeps the first S. Everything else is as in change 2.
+   A wider second interval suggests clustering. It reduces the problem but does
+   not remove it, and similar widths do not show that sets are independent.
+   Under random equal assignment, sets are independent, so clustering affects
+   how precisely an excess is measured, not the false-alarm rate of the checks.
+4. **Seeds.** `SeedSequence(20261226).spawn(6)` is created fresh in every run
+   and used with the PCG64 generator. The segments before, inside and after use
+   children 0, 1 and 2 for the interval in change 2, and children 3, 4 and 5
+   for the interval in change 3.
+5. **Segments with few sets.** The number of complete sets is always reported.
+   With no complete set, both flagged shares, φ and all intervals are reported
+   as NaN, meaning "not estimable", never as 0. With 1 to 19 complete sets, φ
+   is reported but both of its intervals are NaN, because they are too narrow
+   with so few sets. With 20 to 51 sets, the φ intervals are reported as
+   approximate: for independent sets, the coverage of the interval in change 2
+   was 91% to 92% at 20 sets and 94% at 52.
+
+These rules apply to the exploratory and confirmatory splits. What counts as
+confirming the open question is fixed separately, in
+`docs/confirmatory_plan.md`.
