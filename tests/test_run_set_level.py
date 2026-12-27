@@ -1,5 +1,6 @@
 """Tests for the Upworthy set-level runner; synthetic databases only."""
 
+import shutil
 from datetime import datetime, timedelta
 
 import duckdb
@@ -149,12 +150,22 @@ def marts_path(tmp_path_factory, records):
 
 @pytest.fixture
 def small_run(tmp_path, monkeypatch, records, marts_path):
-    """Point the script at a synthetic database, the test seed and a fake tag."""
-    monkeypatch.setattr(run_set_level, "DB_PATH", marts_path)
+    """Replace the safety steps and the rebuild; tests/test_run_safety.py has those."""
+    for name in (
+        "check_library_source",
+        "check_no_earlier_report",
+        "check_clean_tree",
+        "check_raw_file",
+    ):
+        monkeypatch.setattr(run_set_level, name, lambda: None)
+    monkeypatch.setattr(run_set_level, "check_tags", lambda: "abc123")
+    monkeypatch.setattr(run_set_level, "claim_run", lambda commit: None)
+    monkeypatch.setattr(
+        run_set_level, "rebuild_marts", lambda path: shutil.copy(marts_path, path)
+    )
     monkeypatch.setattr(run_set_level, "REPORT_PATH", tmp_path / "report.md")
     monkeypatch.setattr(run_set_level, "MASTER_SEED", SEED)
     monkeypatch.setattr(run_set_level, "EXPECTED_COUNTS", counts_of(records))
-    monkeypatch.setattr(run_set_level, "require_frozen_tag", lambda: "abc123")
     return tmp_path
 
 
@@ -174,13 +185,6 @@ def test_frozen_run_reports_all_three_segments(small_run, records):
     assert "- Git commit: abc123" in report
 
 
-def test_frozen_run_refuses_to_run_twice(small_run):
-    run_set_level.frozen_run()
-
-    with pytest.raises(SystemExit, match="already exists"):
-        run_set_level.frozen_run()
-
-
 def test_report_shows_empty_segments_as_not_estimable():
     balanced = ExperimentRecord("t", datetime(2013, 3, 1), False, (500, 500))
     summaries = summarise_all(form_sets([balanced]), master_seed=SEED)
@@ -193,42 +197,3 @@ def test_report_shows_empty_segments_as_not_estimable():
     assert "nan" not in report
     # Nothing was flagged, so the report makes no claim.
     assert CLAIM_MESSAGE not in report
-
-
-# --- Guard -------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("tag", "tagged", "status", "message"),
-    [
-        ("", "", "", "does not exist yet"),
-        ("setlevel-frozen-2", "other", "", "git switch --detach"),
-        ("setlevel-frozen-2", "head", " M DEVLOG.md", "clean tree"),
-    ],
-)
-def test_guard_stops_before_the_database_is_opened(
-    monkeypatch, tmp_path, tag, tagged, status, message
-):
-    answers = {
-        ("tag", "--list", "setlevel-frozen-2"): tag,
-        ("rev-parse", "HEAD"): "head",
-        ("rev-parse", "setlevel-frozen-2^{commit}"): tagged,
-        ("status", "--porcelain"): status,
-    }
-
-    def no_database(*args, **kwargs):
-        raise AssertionError("the database was opened")
-
-    monkeypatch.setattr(run_set_level, "REPORT_PATH", tmp_path / "report.md")
-    monkeypatch.setattr(run_set_level, "_git", lambda *args: answers[args])
-    monkeypatch.setattr(run_set_level.duckdb, "connect", no_database)
-
-    with pytest.raises(SystemExit, match=message):
-        run_set_level.frozen_run()
-
-
-def test_guard_returns_the_tagged_commit(monkeypatch):
-    answers = {"tag": "setlevel-frozen-2", "rev-parse": "abc123", "status": ""}
-    monkeypatch.setattr(run_set_level, "_git", lambda *args: answers[args[0]])
-
-    assert run_set_level.require_frozen_tag() == "abc123"

@@ -4,4 +4,5 @@ experimentguard:
   outputs:
     dev:
       type: duckdb
-      path: experimentguard.duckdb
+      # The set-level run sets this variable to build into a new, empty file.
+      path: "{{ env_var('EXPERIMENTGUARD_DB', 'experimentguard.duckdb') }}"
