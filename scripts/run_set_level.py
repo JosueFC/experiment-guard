@@ -1,16 +1,24 @@
-"""Run the set-level checks on Upworthy once (docs/ademp.md, Amendments 2 to 4)."""
+"""Run the set-level checks on Upworthy once (docs/ademp.md, Amendments 2 to 5).
+
+Run from the repo root: uv run python -m scripts.run_set_level --frozen-run
+"""
 
 import argparse
 import math
+import os
 import platform
 import subprocess
+import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
 import duckdb
 import numpy as np
 import scipy
+from scripts.download_upworthy import DEST, SHA256, sha256_of
 
+import experimentguard
 from experimentguard.segmentsummary import (
     MIN_SETS_FOR_FULL_PHI_CI,
     MIN_SETS_FOR_PHI_CI,
@@ -29,11 +37,14 @@ from experimentguard.setformation import (
 from experimentguard.setlevel import CLAIM_MESSAGE
 
 ROOT = Path(__file__).resolve().parents[1]
-DB_PATH = ROOT / "transform" / "experimentguard.duckdb"
+RAW_PATH = DEST
 REPORT_PATH = ROOT / "docs" / "upworthy_set_level.md"
 
 # The run is allowed only from this tag, which is created after Audit 2.
 FROZEN_TAG = "setlevel-frozen-2"
+
+# Pushed just before the first statistic. Once it exists, the run is done.
+RUN_TAG = "setlevel-run-exploratory"
 
 # Fixed by Amendment 4, change 4. Never use this seed in a test.
 MASTER_SEED = 20261226
@@ -43,9 +54,8 @@ SEGMENTS = ("before", "inside", "after")
 # Exploratory split, from the Day 13 devlog entry: tests, arms, flagged tests.
 EXPECTED_COUNTS = (4_873, 22_666, 1_050)
 
-# TODO (Josue): one row per test, with these four columns in this order:
-#   test_id, first_created_at, in_flagged_window, arm_counts
-# arm_counts is a list with the impressions of every arm, ordered by package_id.
+# One row per test, with columns in ExperimentRecord order. form_sets does the
+# ordering that matters; this ORDER BY only makes the rows reproducible.
 QUERY = """
 SELECT
     t.test_id,
@@ -192,37 +202,154 @@ def format_report(
 
 
 def _git(*args: str) -> str:
+    """Run git in this checkout and return its output."""
     done = subprocess.run(
         ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True
     )
     return done.stdout.strip()
 
 
-def require_frozen_tag() -> str:
-    """Return the commit hash, or stop unless it is the clean, tagged code."""
-    if not _git("tag", "--list", FROZEN_TAG):
-        raise SystemExit(f"{FROZEN_TAG} does not exist yet; finish Audit 2 first")
+def check_library_source() -> None:
+    """Stop unless experimentguard was imported from this checkout's src folder."""
+    origin = experimentguard.__file__
+    src_dir = (ROOT / "src").resolve()
+    if origin is None or not Path(origin).resolve().is_relative_to(src_dir):
+        raise SystemExit(
+            f"experimentguard was imported from {origin!r} (another checkout); "
+            f"expected under {src_dir}"
+        )
+
+
+def check_no_earlier_report() -> None:
+    """Stop if the report exists now, or was ever committed on any branch."""
+    if REPORT_PATH.exists():
+        raise SystemExit(f"{REPORT_PATH.name} already exists; the run is done")
+    report_arg = (
+        REPORT_PATH.relative_to(ROOT).as_posix()
+        if REPORT_PATH.is_relative_to(ROOT)
+        else str(REPORT_PATH)
+    )
+    if _git("log", "--all", "--oneline", "--", report_arg):
+        raise SystemExit(
+            f"{REPORT_PATH.name} already exists in git history; the run is done"
+        )
+
+
+def check_tags() -> str:
+    """Return the current commit, or stop unless GitHub's tags allow the run.
+
+    The frozen tag must be annotated and mark the current commit on origin, and
+    the run tag must not exist, locally or on origin.
+    """
+    if _git("tag", "--list", RUN_TAG):
+        raise SystemExit(f"{RUN_TAG} already exists locally; the run is done")
+
+    frozen_ref = f"refs/tags/{FROZEN_TAG}"
+    peeled_ref = f"{frozen_ref}^{{}}"
+    run_ref = f"refs/tags/{RUN_TAG}"
+    try:
+        output = _git("ls-remote", "origin", frozen_ref, peeled_ref, run_ref)
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            "origin cannot be reached to verify tags; check your network and remote"
+        ) from exc
+
+    refs: dict[str, str] = {}
+    for line in output.splitlines():
+        oid, ref = line.split(maxsplit=1)
+        refs[ref] = oid
+
+    if run_ref in refs:
+        raise SystemExit(f"{RUN_TAG} already exists on origin; the run is done")
+    if peeled_ref not in refs:
+        raise SystemExit(f"{FROZEN_TAG} is not an annotated tag on GitHub")
+
     head = _git("rev-parse", "HEAD")
-    # ^{commit} follows an annotated tag to the commit it marks.
-    if head != _git("rev-parse", f"{FROZEN_TAG}^{{commit}}"):
-        raise SystemExit(f"Run git switch --detach {FROZEN_TAG} first")
+    if refs[peeled_ref] != head:
+        raise SystemExit(f"{FROZEN_TAG} does not mark the current commit ({head[:12]})")
+    return head
+
+
+def check_clean_tree() -> None:
+    """Stop if there are uncommitted changes or untracked files."""
     if _git("status", "--porcelain"):
         raise SystemExit("The frozen run needs a clean tree; commit or stash first")
-    return head
+
+
+def check_raw_file() -> None:
+    """Stop unless the raw file has the published SHA-256."""
+    if not RAW_PATH.exists():
+        raise SystemExit(f"{RAW_PATH.name} is missing; run download_upworthy.py")
+    if sha256_of(RAW_PATH) != SHA256:
+        raise SystemExit(f"{RAW_PATH.name} does not match the published SHA-256")
+
+
+def rebuild_marts(db_path: Path) -> None:
+    """Build the dbt models into a new file, or stop if any dbt test fails."""
+    if db_path.exists():
+        raise SystemExit(f"rebuild_marts needs a new file, got {db_path}")
+
+    done = subprocess.run(
+        # This environment's dbt, never another one found on PATH.
+        [sys.executable, "-m", "dbt.cli.main", "build", "--profiles-dir", "."],
+        cwd=ROOT / "transform",
+        env={**os.environ, "EXPERIMENTGUARD_DB": str(db_path.absolute())},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if done.returncode != 0:
+        raise SystemExit(
+            f"dbt build failed (exit {done.returncode}):\n{done.stdout}{done.stderr}"
+        )
+
+
+def claim_run(commit: str) -> None:
+    """Push the run tag for this commit, or delete it again and stop."""
+    _git(
+        "tag",
+        "-a",
+        RUN_TAG,
+        commit,
+        "-m",
+        f"Exploratory set-level run on {FROZEN_TAG}",
+    )
+    try:
+        _git("push", "origin", f"refs/tags/{RUN_TAG}")
+    except subprocess.CalledProcessError as exc:
+        try:
+            _git("tag", "-d", RUN_TAG)
+        except subprocess.CalledProcessError as del_exc:
+            raise SystemExit(
+                f"{RUN_TAG} was not pushed to origin, and deleting the local tag "
+                f"also failed; remove it with `git tag -d {RUN_TAG}`"
+            ) from del_exc
+        raise SystemExit(
+            f"{RUN_TAG} was not pushed to origin; local tag deleted"
+        ) from exc
 
 
 def frozen_run() -> None:
     """Form the sets, run both checks once and save the report."""
-    if REPORT_PATH.exists():
-        raise SystemExit(f"{REPORT_PATH.name} already exists; the run is done")
-    # Checked before the database is opened, so nothing can be computed early.
-    commit = require_frozen_tag()
+    # Stage 1: checks that open no data.
+    check_library_source()
+    check_no_earlier_report()
+    check_clean_tree()
+    commit = check_tags()
 
-    with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        records = load_records(con)
+    # Stage 2: steps that read data but compute no statistic.
+    check_raw_file()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = Path(tmpdir) / "experimentguard.duckdb"
+        rebuild_marts(db_path)
+        with duckdb.connect(str(db_path), read_only=True) as con:
+            records = load_records(con)
     check_counts(records)
-
     formation = form_sets(records)
+
+    # Stage 3: push the run tag, then compute the first statistic.
+    claim_run(commit)
     summaries = summarise_all(formation, master_seed=MASTER_SEED)
     report = format_report(
         summaries,
@@ -230,6 +357,7 @@ def frozen_run() -> None:
         metadata={
             "Git commit": commit,
             "Git tag": FROZEN_TAG,
+            "Raw file SHA-256": SHA256,
             "Master seed": MASTER_SEED,
             "Python": platform.python_version(),
             "NumPy": np.__version__,
