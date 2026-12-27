@@ -180,3 +180,18 @@ def test_simulation_clumps_of_ten_detection_rates():
 
     assert pooled_rate > 0.95
     assert count_rate > 0.3
+
+
+def test_pooled_dispersion_default_threshold_is_one_percent():
+    # For (500 + d, 500 - d), X = d^2 / 250 on 1 df. The 1% point of a
+    # chi-square on 20 df is 37.566, so sums of 37.40 and 37.60 sit on either side.
+    below = [22] * 13 + [21, 21, 20, 20, 20, 20, 24]
+    above = [22] * 13 + [21, 21, 20, 20, 20, 20, 25]
+
+    def check(deviations):
+        return pooled_dispersion_check([(500 + d, 500 - d) for d in deviations])
+
+    assert check(below).p_value == pytest.approx(0.0105, abs=5e-5)
+    assert check(above).p_value == pytest.approx(0.0099, abs=5e-5)
+    assert not check(below).flagged
+    assert check(above).flagged
