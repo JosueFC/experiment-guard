@@ -2,10 +2,12 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25 and 2026-12-26; see [Amendment 1](#amendment-1--2026-12-21),
+2026-12-25 and 2026-12-26 (twice); see
+[Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
-[Amendment 3](#amendment-3--2026-12-25) and
-[Amendment 4](#amendment-4--2026-12-26).** The original text below is
+[Amendment 3](#amendment-3--2026-12-25),
+[Amendment 4](#amendment-4--2026-12-26) and
+[Amendment 5](#amendment-5--2026-12-26).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -667,6 +669,10 @@ downloaded.
    split; commit `docs/confirmatory_plan.md`; only then download the
    confirmatory split.
 
+   > **Clarified (Amendment 5, changes 1, 2, 3 and 5):** the tag, what counts
+   > as the one run, the data check, the per-set results and the code for the
+   > confirmatory split are defined there.
+
 ### Amendment 3 — 2026-12-25
 
 **Reason.** Amendment 2, change 6 leaves some details of set formation open.
@@ -748,6 +754,10 @@ Upworthy, and the confirmatory split has not been downloaded.
    not remove it, and similar widths do not show that sets are independent.
    Under random equal assignment, sets are independent, so clustering affects
    how precisely an excess is measured, not the false-alarm rate of the checks.
+
+   > **Amended (Amendment 5, change 4):** "A wider second interval suggests
+   > clustering" is withdrawn, and the coverage of this interval is stated.
+
 4. **Seeds.** `SeedSequence(20261226).spawn(6)` is created fresh in every run
    and used with the PCG64 generator. The segments before, inside and after use
    children 0, 1 and 2 for the interval in change 2, and children 3, 4 and 5
@@ -763,3 +773,85 @@ Upworthy, and the confirmatory split has not been downloaded.
 These rules apply to the exploratory and confirmatory splits. What counts as
 confirming the open question is fixed separately, in
 `docs/confirmatory_plan.md`.
+
+### Amendment 5 — 2026-12-26
+
+**Reason.** Audit 2, an independent review of commit cdd87aa, found no error in
+the statistics. It did find that the run could use unverified data, could load
+the library from another checkout, could be repeated, and would not save which
+sets were flagged, and that one sentence in Amendment 4 was too strong. This
+amendment is made before the fixes are written.
+
+**Results and information known before this amendment.** Everything disclosed in
+Amendments 2 to 4. The audit reproduced the count-only block with the plan's
+seed. On synthetic data, the audit and a check of it also found:
+
+- for the count check in scenario 282 (drawn arms, partial clumping), a rate of
+  8.8% to 8.9% with 200,000 sets, and 8.8% from chi-square theory. The frozen
+  run gave 9.6% with 10,000 sets, about 2.6 standard errors higher. The frozen
+  result stands as reported; it is not a null cell, so the pass rule is not
+  affected;
+- with independent sets, the interval from runs of 4 sets was wider than the
+  single-set interval in 37% to 38% of segments with 52 sets and 38% to 42% of
+  segments with 95 sets;
+- with independent sets, the coverage of the interval from runs of 4 was 87% at
+  20 sets, 92% at 52 and 93% at 95.
+
+No sets have been formed and no set-level statistic has been computed on
+Upworthy, and the confirmatory split has not been downloaded.
+
+**Changes.**
+
+1. **One run (clarifies Amendment 2, change 7).** The exploratory run is made
+   from the tag `setlevel-frozen-2`, created after the Audit 2 fixes are merged.
+   1. The script stops before opening any data unless `setlevel-frozen-2` on
+      GitHub marks the current commit and there are no uncommitted changes. It
+      also stops if a report exists in the folder or in the git history of any
+      branch, if the tag `setlevel-run-exploratory` exists locally or on
+      GitHub, or if GitHub cannot be reached.
+   2. Immediately before the first set-level statistic is computed, the script
+      creates the annotated tag `setlevel-run-exploratory` on the current commit
+      and pushes it. If the push fails, it deletes the local tag and stops.
+   3. If the script stops before that tag is pushed, no set-level statistic has
+      been computed. The cause is recorded in the devlog and the run may be
+      started again; if the code has to change, it gets a new frozen tag.
+   4. Once that tag is pushed, the run counts as made and is not repeated,
+      whatever the result. If the script then fails before saving its results,
+      the failure is recorded in the devlog, and a further amendment, stating
+      what had been seen, is needed before anything else is computed.
+2. **Data and code.** Before the run tag in change 1 is created, the script
+   checks the raw file against the SHA-256 published by OSF, which is recorded in
+   `scripts/download_upworthy.py`. It then rebuilds the dbt models from that
+   file into a new, empty DuckDB file and reads only that file, so tables left
+   by earlier models cannot be used. It stops if the hash differs, if any dbt
+   test fails, or if `experimentguard` was not imported from the `src/` folder
+   of the same checkout. The hash is recorded in the report.
+3. **Per-set results.** The run saves one row per complete set: its segment and
+   position, the first and last creation timestamps, ΣXᵢ, Σdfᵢ, φ, both checks'
+   decisions, the pooled p-value and the number of tests with p < 0.5. No
+   analysis of these rows is planned. Any pattern found in them is reported as
+   exploratory.
+4. **Reading the intervals (amends Amendment 4, changes 3 and 5).** The sentence
+   "A wider second interval suggests clustering" is withdrawn, because the second
+   interval is often wider when sets are independent. The two φ intervals are
+   reported side by side, and their widths are not used as evidence for or
+   against clustering. With 20 to 51 sets, both are reported as approximate. The
+   report gives the coverage of the interval from runs of 4 for independent sets
+   (87% at 20 sets, 92% at 52 and 93% at 95), because it stays somewhat too
+   narrow above 51 sets as well. The report also states that the flagged-share
+   interval assumes independent sets and is too narrow if bad sets cluster in
+   time.
+5. **Confirmatory split.** Some parts are not needed for the exploratory split
+   and are not implemented yet:
+   - excluding and counting tests with no `created_at` (Amendment 3, change 1),
+     which the dbt tests currently stop;
+   - counting disagreements with the archive's `problem` flag (Amendment 3,
+     change 2);
+   - the settings that are fixed to the exploratory split: the expected counts,
+     the raw file and its hash, the run tag, and the report's title and path.
+
+   The expected counts are the published ones, 22,743 tests and 105,551 arms.
+   The archive publishes no count of flagged tests for each split, so that
+   number is reported, not checked. These parts are implemented, tested on
+   synthetic data, reviewed and tagged before the confirmatory split is
+   downloaded.
