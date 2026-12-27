@@ -11,6 +11,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -51,6 +52,12 @@ FROZEN_TAG = "setlevel-frozen-2"
 
 # Pushed just before the first statistic. Once it exists, the run is done.
 RUN_TAG = "setlevel-run-exploratory"
+
+# Seconds to wait before each check of whether a failed push reached GitHub.
+PUSH_CHECK_WAITS = (0, 5, 15, 30)
+
+# Bytes written to test each output file; far more than either one needs.
+OUTPUT_ROOM = 1_000_000
 
 # Fixed by Amendment 4, change 4. Never use this seed in a test.
 MASTER_SEED = 20261226
@@ -225,8 +232,8 @@ def format_report(
         "## Share of sets flagged",
         "",
         "Flagged sets / complete sets, with the Clopper-Pearson 95% interval. Under",
-        "random equal assignment, pooled dispersion flags 1% of sets and the",
-        "imbalance count flags 0.59%.",
+        "random equal assignment, pooled dispersion still flags about 1% of sets and",
+        "the imbalance count about 0.59%, by chance.",
         "",
         "| Segment | Pooled dispersion (primary) | Imbalance count (secondary) |",
         "|---|---|---|",
@@ -238,8 +245,9 @@ def format_report(
     lines += [
         "",
         "These intervals assume that sets are independent. If bad sets cluster in",
-        "time, they are too narrow: in simulations with bad sets in runs of about 4,",
-        "they contained the true share 62% to 67% of the time, not 95%.",
+        "time, they are too narrow: in simulations where a fifth of sets were bad, in",
+        "runs of about 4, they contained the true share 62% to 67% of the time, not",
+        "95%. Longer runs are worse.",
         "",
         "## Dispersion φ over complete sets",
         "",
@@ -247,7 +255,8 @@ def format_report(
         f"test. The 95% intervals come from {N_RESAMPLES:,} resamples of single sets,",
         f"and of runs of {RUN_LENGTH} consecutive sets as a sensitivity analysis.",
         "",
-        "| Segment | φ | Single sets | Runs of sets | Approximate |",
+        "| Segment | φ | Single sets | Runs of sets | Approximate "
+        f"({MIN_SETS_FOR_PHI_CI} to {MIN_SETS_FOR_FULL_PHI_CI - 1} sets) |",
         "|---|---|---|---|---|",
     ]
     for name, s in summaries.items():
@@ -258,10 +267,10 @@ def format_report(
         )
     lines += [
         "",
-        f"Intervals need at least {MIN_SETS_FOR_PHI_CI} complete sets, and are",
-        f"approximate below {MIN_SETS_FOR_FULL_PHI_CI}. For independent sets, the",
-        "interval from runs of sets contained the true φ 87% of the time with 20 sets,",
-        "92% with 52 and 93% with 95, so it is somewhat too narrow. Both intervals are",
+        f"Intervals need at least {MIN_SETS_FOR_PHI_CI} complete sets. The interval",
+        "from runs of sets was somewhat too narrow at every size checked: for",
+        "independent sets, it contained the true φ 87% of the time with 20 sets, 92%",
+        "with 52 and 93% with 95. Both intervals are",
         "too narrow if bad sets cluster in time. Their widths are not evidence for or",
         "against clustering.",
         "",
@@ -269,15 +278,21 @@ def format_report(
         "",
         "- The segment inside the window is a positive control, not evidence: the",
         "  window was found by looking for imbalance.",
-        "- The segments before and after the window are not a fresh test. Day 14 had",
-        "  already flagged 18 of 3,823 tests there at p < 0.001, against about 4",
-        "  expected.",
+        "- The segments before and after the window are not a fresh test. An earlier",
+        "  check of each test on its own had already flagged 18 of 3,823 tests there",
+        "  at p < 0.001, against about 4 expected by chance.",
         f"- Results for each set are in `{SETS_PATH.name}`. No analysis",
         "  of them was planned, so any pattern found there is exploratory.",
     ]
     if any(s.pooled.n_flagged or s.count.n_flagged for s in summaries.values()):
-        lines += ["", "For every flagged set, the checks claim only this:", ""]
-        lines.append(f"> {CLAIM_MESSAGE}")
+        lines += [
+            "",
+            "Sets can be flagged by chance, so a flag on a single set can be a false",
+            "alarm. Compare the shares above with the nominal rates. When a set is",
+            "flagged, the checks report only this:",
+            "",
+            f"> {CLAIM_MESSAGE}",
+        ]
 
     lines += ["", "## Run details", ""]
     lines += [f"- {key}: {value}" for key, value in metadata.items()]
@@ -369,11 +384,14 @@ def rebuild_marts(db_path: Path) -> None:
     if db_path.exists():
         raise SystemExit(f"rebuild_marts needs a new file, got {db_path}")
 
+    # DBT_ variables could point dbt at another project, so none are passed on.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("DBT_")}
+    env["EXPERIMENTGUARD_DB"] = str(db_path.absolute())
     done = subprocess.run(
         # This environment's dbt, never another one found on PATH.
         [sys.executable, "-m", "dbt.cli.main", "build", "--profiles-dir", "."],
         cwd=ROOT / "transform",
-        env={**os.environ, "EXPERIMENTGUARD_DB": str(db_path.absolute())},
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -383,6 +401,44 @@ def rebuild_marts(db_path: Path) -> None:
         raise SystemExit(
             f"dbt build failed (exit {done.returncode}):\n{done.stdout}{done.stderr}"
         )
+
+
+def check_outputs_writable() -> None:
+    """Stop unless both output files can be written, leaving neither behind."""
+    for path in (REPORT_PATH, SETS_PATH):
+        created = False
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with path.open("xb") as f:
+                    created = True
+                    f.write(bytes(OUTPUT_ROOM))
+            finally:
+                if created:
+                    path.unlink(missing_ok=True)
+        except OSError as exc:
+            raise SystemExit(f"{path.name} cannot be written: {exc}") from exc
+
+
+def push_reached_origin(tag_object: str) -> bool | None:
+    """Return whether origin holds this exact run tag, or None if unknown.
+
+    A push can reach GitHub although its reply is lost, so a failed push proves
+    nothing. A tag with the same name but another object is someone else's run.
+    """
+    run_ref = f"refs/tags/{RUN_TAG}"
+    for wait in PUSH_CHECK_WAITS:
+        time.sleep(wait)
+        try:
+            output = _git("ls-remote", "origin", run_ref)
+        except subprocess.CalledProcessError:
+            continue
+        for line in output.splitlines():
+            oid, ref = line.split(maxsplit=1)
+            if ref == run_ref:
+                return oid == tag_object
+        return False
+    return None
 
 
 def claim_run(commit: str) -> None:
@@ -395,19 +451,26 @@ def claim_run(commit: str) -> None:
         "-m",
         f"Exploratory set-level run on {FROZEN_TAG}",
     )
+    tag_object = _git("rev-parse", f"refs/tags/{RUN_TAG}")
     try:
         _git("push", "origin", f"refs/tags/{RUN_TAG}")
     except subprocess.CalledProcessError as exc:
+        reached = push_reached_origin(tag_object)
+        if reached is True:
+            return
+        reason = (
+            f"{RUN_TAG} was not pushed to origin"
+            if reached is False
+            else f"origin did not confirm {RUN_TAG}"
+        )
         try:
             _git("tag", "-d", RUN_TAG)
         except subprocess.CalledProcessError as del_exc:
             raise SystemExit(
-                f"{RUN_TAG} was not pushed to origin, and deleting the local tag "
+                f"{reason}, and deleting the local tag "
                 f"also failed; remove it with `git tag -d {RUN_TAG}`"
             ) from del_exc
-        raise SystemExit(
-            f"{RUN_TAG} was not pushed to origin; local tag deleted"
-        ) from exc
+        raise SystemExit(f"{reason}; local tag deleted") from exc
 
 
 def frozen_run() -> None:
@@ -427,6 +490,7 @@ def frozen_run() -> None:
             records = load_records(con)
     check_counts(records)
     formation = form_sets(records)
+    check_outputs_writable()
 
     # Stage 3: push the run tag, then compute the first statistic.
     claim_run(commit)
