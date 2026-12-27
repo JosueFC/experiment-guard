@@ -427,18 +427,21 @@ def push_reached_origin(tag_object: str) -> bool | None:
     nothing. A tag with the same name but another object is someone else's run.
     """
     run_ref = f"refs/tags/{RUN_TAG}"
+    answered = False
     for wait in PUSH_CHECK_WAITS:
         time.sleep(wait)
+        # Reset before each check so a later outage overrides an earlier answer.
+        answered = False
         try:
             output = _git("ls-remote", "origin", run_ref)
         except subprocess.CalledProcessError:
             continue
+        answered = True
         for line in output.splitlines():
             oid, ref = line.split(maxsplit=1)
             if ref == run_ref:
                 return oid == tag_object
-        return False
-    return None
+    return False if answered else None
 
 
 def claim_run(commit: str) -> None:
