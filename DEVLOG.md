@@ -660,3 +660,30 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - Fix 6, run safety (findings 1, 2 and 3), then Fix 7, the report.
 - Later PR: README, changelog, Scope of Work, the "Held" wording, old test
   tolerances and multi-arm mechanism tests.
+
+## Audit 2 fixes, part 2: run safety (2026-12-27)
+
+**Done**
+- Findings 1, 2 and 3, following Amendment 5, changes 1 and 2. The frozen run
+  now works in three stages: checks that open no data; hash check, rebuild and
+  set formation; then the pushed run tag and the first statistic.
+- It stops if the library comes from another checkout, a report exists or was
+  ever committed, there are uncommitted changes, either tag is wrong, GitHub
+  can't be reached, the raw file has changed, or `dbt build` fails.
+- The marts are rebuilt into a new, temporary database file, so old tables can't
+  be read. 465 tests pass.
+
+**Decisions**
+- The run tag is pushed after set formation and before the first statistic. If
+  the push fails, the local tag is deleted and nothing is computed.
+- `git ls-remote` gives the tag object for an annotated tag, not its commit, so
+  the check reads the line ending in `^{}`.
+- The script is now run as a module, from the repo root:
+  `uv run python -m scripts.run_set_level --frozen-run`.
+
+**Checks**
+- All tests use made-up data and a scratch git remote. No sets have been formed
+  and no set-level statistic has been computed on Upworthy.
+
+**Next**
+- Fix 7, the report: findings 4, 6 and 7, and the minor ones about the report.
