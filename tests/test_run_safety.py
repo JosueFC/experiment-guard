@@ -426,6 +426,60 @@ def test_unconfirmed_push_stops_the_run(
     assert git("tag", "--list", RUN) == ""
 
 
+@pytest.mark.parametrize("appears_on_check", [2, 3])
+def test_run_continues_if_origin_shows_the_tag_late(
+    checkout, git, monkeypatch, appears_on_check
+):
+    # The reply is lost while origin is still processing the push, so the first
+    # checks are answered but don't show the tag yet.
+    real_git = run_set_level._git
+    delayed_push = []
+    checks = []
+
+    def slow_origin(*args):
+        if args[0] == "push":
+            delayed_push.append(args)
+            raise subprocess.CalledProcessError(128, args)
+        if args[0] == "ls-remote" and delayed_push:
+            checks.append(args)
+            if len(checks) == appears_on_check:
+                real_git(*delayed_push[0])
+        return real_git(*args)
+
+    monkeypatch.setattr(run_set_level, "_git", slow_origin)
+
+    run_set_level.frozen_run()
+
+    assert RUN in tags_on_origin(git)
+    assert git("tag", "--list", RUN) == RUN
+    assert run_set_level.REPORT_PATH.exists()
+    assert run_set_level.SETS_PATH.exists()
+
+
+def test_tag_not_shown_and_then_origin_unreachable_is_unconfirmed(
+    checkout, git, no_statistics, monkeypatch
+):
+    # The first check doesn't show the tag, but it could still arrive later.
+    real_git = run_set_level._git
+    checks = []
+
+    def origin_goes_away(*args):
+        if args[0] == "push":
+            checks.append("pushed")
+            raise subprocess.CalledProcessError(128, args)
+        if args[0] == "ls-remote" and checks:
+            checks.append("checked")
+            if checks.count("checked") > 1:
+                raise subprocess.CalledProcessError(128, args)
+        return real_git(*args)
+
+    monkeypatch.setattr(run_set_level, "_git", origin_goes_away)
+
+    with pytest.raises(SystemExit, match="did not confirm"):
+        run_set_level.frozen_run()
+    assert git("tag", "--list", RUN) == ""
+
+
 def test_run_claimed_elsewhere_at_the_same_moment_stops_the_run(
     checkout, git, no_statistics, monkeypatch
 ):
