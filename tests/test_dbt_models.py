@@ -57,6 +57,14 @@ def test_fct_tests_has_the_expected_rows(marts):
         ("9", 2, 2050, False, "two_arm", tie),
         ("first-after", 2, 1850, False, "two_arm", datetime(2014, 1, 11)),
         (
+            "last-before",
+            2,
+            2550,
+            False,
+            "two_arm",
+            datetime(2013, 6, 24, 10, 0, 0, 750_000),
+        ),
+        (
             "last-inside",
             2,
             2900,
@@ -94,11 +102,12 @@ def test_marts_reach_the_right_segments_in_order(marts):
         "10": (980, 1020, 1040),
         "9": (1000, 1050),
         "straddle": (1200, 1100),
+        "last-before": (1300, 1250),
         "last-inside": (1500, 1400),
         "first-after": (900, 950),
     }
     # Too few tests for a set of 20, so each segment's tests are dropped in order.
     formation = form_sets(records)
-    assert [r.test_id for r in formation.before.dropped] == ["10", "9"]
+    assert [r.test_id for r in formation.before.dropped] == ["10", "9", "last-before"]
     assert [r.test_id for r in formation.inside.dropped] == ["straddle", "last-inside"]
     assert [r.test_id for r in formation.after.dropped] == ["first-after"]

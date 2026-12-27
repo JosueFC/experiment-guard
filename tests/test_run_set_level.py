@@ -341,6 +341,7 @@ def test_sets_are_saved_after_the_tag_and_before_anything_can_fail(
 ):
     def claim(commit):
         assert not run_set_level.SETS_PATH.exists()
+        assert not run_set_level.REPORT_PATH.exists()
 
     def fail(*args, **kwargs):
         raise RuntimeError("failed after the run tag was pushed")

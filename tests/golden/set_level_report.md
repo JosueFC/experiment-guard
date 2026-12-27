@@ -19,8 +19,8 @@ arm would have stopped the run, because it fails a dbt test.
 ## Share of sets flagged
 
 Flagged sets / complete sets, with the Clopper-Pearson 95% interval. Under
-random equal assignment, pooled dispersion flags 1% of sets and the
-imbalance count flags 0.59%.
+random equal assignment, pooled dispersion still flags about 1% of sets and
+the imbalance count about 0.59%, by chance.
 
 | Segment | Pooled dispersion (primary) | Imbalance count (secondary) |
 |---|---|---|
@@ -29,8 +29,9 @@ imbalance count flags 0.59%.
 | after | 1/3 = 0.3333 (0.0084 to 0.9057) | 0/3 = 0.0000 (0.0000 to 0.7076) |
 
 These intervals assume that sets are independent. If bad sets cluster in
-time, they are too narrow: in simulations with bad sets in runs of about 4,
-they contained the true share 62% to 67% of the time, not 95%.
+time, they are too narrow: in simulations where a fifth of sets were bad, in
+runs of about 4, they contained the true share 62% to 67% of the time, not
+95%. Longer runs are worse.
 
 ## Dispersion φ over complete sets
 
@@ -38,16 +39,16 @@ they contained the true share 62% to 67% of the time, not 95%.
 test. The 95% intervals come from 10,000 resamples of single sets,
 and of runs of 4 consecutive sets as a sensitivity analysis.
 
-| Segment | φ | Single sets | Runs of sets | Approximate |
+| Segment | φ | Single sets | Runs of sets | Approximate (20 to 51 sets) |
 |---|---|---|---|---|
 | before | 1.2595 | 1.1523 to 1.3684 | 1.1682 to 1.3419 | yes |
 | inside | 1.9430 | 1.8304 to 2.0584 | 1.8398 to 2.0564 | no |
 | after | 1.4765 | not estimable | not estimable | not applicable |
 
-Intervals need at least 20 complete sets, and are
-approximate below 52. For independent sets, the
-interval from runs of sets contained the true φ 87% of the time with 20 sets,
-92% with 52 and 93% with 95, so it is somewhat too narrow. Both intervals are
+Intervals need at least 20 complete sets. The interval
+from runs of sets was somewhat too narrow at every size checked: for
+independent sets, it contained the true φ 87% of the time with 20 sets, 92%
+with 52 and 93% with 95. Both intervals are
 too narrow if bad sets cluster in time. Their widths are not evidence for or
 against clustering.
 
@@ -55,12 +56,14 @@ against clustering.
 
 - The segment inside the window is a positive control, not evidence: the
   window was found by looking for imbalance.
-- The segments before and after the window are not a fresh test. Day 14 had
-  already flagged 18 of 3,823 tests there at p < 0.001, against about 4
-  expected.
+- The segments before and after the window are not a fresh test. An earlier
+  check of each test on its own had already flagged 18 of 3,823 tests there
+  at p < 0.001, against about 4 expected by chance.
 - Results for each set are in `upworthy_set_level_sets.csv`. No analysis
   of them was planned, so any pattern found there is exploratory.
 
-For every flagged set, the checks claim only this:
+Sets can be flagged by chance, so a flag on a single set can be a false
+alarm. Compare the shares above with the nominal rates. When a set is
+flagged, the checks report only this:
 
 > Counts in this set vary more than independent, equal-probability assignment allows. Possible causes include clumped assignment, arm-specific loss and unequal intended shares. Counts alone cannot say which.

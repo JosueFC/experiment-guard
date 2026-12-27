@@ -75,8 +75,9 @@ def checkout(tmp_path, monkeypatch, git):
     )
     monkeypatch.setattr(run_set_level, "RAW_PATH", raw)
     monkeypatch.setattr(run_set_level, "SHA256", sha256_of(raw))
-    # The made-up CSV has 5 tests, 11 arms and 2 flagged tests.
-    monkeypatch.setattr(run_set_level, "EXPECTED_COUNTS", (5, 11, 2))
+    # The made-up CSV has 6 tests, 13 arms and 2 flagged tests.
+    monkeypatch.setattr(run_set_level, "EXPECTED_COUNTS", (6, 13, 2))
+    monkeypatch.setattr(run_set_level, "PUSH_CHECK_WAITS", (0, 0, 0))
     monkeypatch.setattr(run_set_level, "MASTER_SEED", 1)
     # The library is imported from the real checkout, not this scratch one.
     monkeypatch.setattr(run_set_level, "check_library_source", lambda: None)
@@ -282,7 +283,7 @@ def test_single_arm_test_stops_the_run(checkout, git, no_statistics, monkeypatch
 
 
 def test_unexpected_counts_stop_the_run(checkout, git, no_statistics, monkeypatch):
-    monkeypatch.setattr(run_set_level, "EXPECTED_COUNTS", (5, 11, 3))
+    monkeypatch.setattr(run_set_level, "EXPECTED_COUNTS", (6, 13, 3))
 
     with pytest.raises(SystemExit, match="Expected"):
         run_set_level.frozen_run()
@@ -299,7 +300,16 @@ def test_rebuild_writes_only_to_the_new_file(checkout, tmp_path):
 
     assert old.read_bytes() == b"old marts"
     with duckdb.connect(str(new), read_only=True) as con:
-        assert con.execute("SELECT count(*) FROM fct_tests").fetchone() == (5,)
+        assert con.execute("SELECT count(*) FROM fct_tests").fetchone() == (6,)
+
+
+def test_rebuild_ignores_dbt_environment_variables(checkout, tmp_path, monkeypatch):
+    # This variable would point dbt at another project.
+    monkeypatch.setenv("DBT_PROJECT_DIR", str(tmp_path / "elsewhere"))
+
+    run_set_level.rebuild_marts(tmp_path / "new.duckdb")
+
+    assert (tmp_path / "new.duckdb").exists()
 
 
 def test_rebuild_refuses_an_existing_file(checkout, tmp_path):
@@ -309,6 +319,50 @@ def test_rebuild_refuses_an_existing_file(checkout, tmp_path):
     with pytest.raises(SystemExit, match="needs a new file"):
         run_set_level.rebuild_marts(existing)
     assert existing.read_bytes() == b"old marts"
+
+
+@pytest.mark.parametrize("output", ["REPORT_PATH", "SETS_PATH"])
+def test_unwritable_output_stops_the_run(
+    checkout, git, no_statistics, monkeypatch, output
+):
+    # A file stands where the output's folder should be.
+    blocked = checkout / "docs" / "plan.md" / "results"
+    monkeypatch.setattr(run_set_level, output, blocked)
+
+    with pytest.raises(SystemExit, match="cannot be written"):
+        run_set_level.frozen_run()
+    assert RUN not in tags_on_origin(git)
+
+
+def test_writable_check_leaves_nothing_behind(checkout, git):
+    run_set_level.check_outputs_writable()
+
+    assert not run_set_level.REPORT_PATH.exists()
+    assert not run_set_level.SETS_PATH.exists()
+    assert git("status", "--porcelain") == ""
+
+
+def test_full_disk_stops_the_run_and_leaves_nothing_behind(checkout, monkeypatch):
+    class FullDisk:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def write(self, data):
+            raise OSError("No space left on device")
+
+    def open_on_full_disk(path, *args, **kwargs):
+        path.touch()
+        return FullDisk()
+
+    monkeypatch.setattr(Path, "open", open_on_full_disk)
+
+    with pytest.raises(SystemExit, match="cannot be written"):
+        run_set_level.check_outputs_writable()
+    assert not run_set_level.REPORT_PATH.exists()
+    assert not run_set_level.SETS_PATH.exists()
 
 
 # --- The run tag -------------------------------------------------------------
@@ -325,6 +379,70 @@ def test_failed_push_deletes_the_tag_and_computes_nothing(
 
     assert git("tag", "--list", RUN) == ""
     assert not run_set_level.REPORT_PATH.exists()
+
+
+def break_connection(monkeypatch, *, push_arrives, failed_checks):
+    """Lose the reply to the push, then fail this many checks of origin."""
+    real_git = run_set_level._git
+    checks = iter([True] * failed_checks)
+    pushed = []
+
+    def unreliable_git(*args):
+        if args[0] == "push":
+            pushed.append(True)
+            if push_arrives:
+                real_git(*args)
+            raise subprocess.CalledProcessError(128, args)
+        if args[0] == "ls-remote" and pushed and next(checks, False):
+            raise subprocess.CalledProcessError(128, args)
+        return real_git(*args)
+
+    monkeypatch.setattr(run_set_level, "_git", unreliable_git)
+
+
+@pytest.mark.parametrize("failed_checks", [0, 2])
+def test_run_continues_if_the_push_arrived_but_its_reply_was_lost(
+    checkout, git, monkeypatch, failed_checks
+):
+    break_connection(monkeypatch, push_arrives=True, failed_checks=failed_checks)
+
+    run_set_level.frozen_run()
+
+    assert RUN in tags_on_origin(git)
+    assert git("tag", "--list", RUN) == RUN
+    assert run_set_level.REPORT_PATH.exists()
+    assert run_set_level.SETS_PATH.exists()
+
+
+@pytest.mark.parametrize("push_arrives", [True, False])
+def test_unconfirmed_push_stops_the_run(
+    checkout, git, no_statistics, monkeypatch, push_arrives
+):
+    # Every check fails, so the script cannot know whether the push arrived.
+    break_connection(monkeypatch, push_arrives=push_arrives, failed_checks=3)
+
+    with pytest.raises(SystemExit, match="did not confirm"):
+        run_set_level.frozen_run()
+    assert git("tag", "--list", RUN) == ""
+
+
+def test_run_claimed_elsewhere_at_the_same_moment_stops_the_run(
+    checkout, git, no_statistics, monkeypatch
+):
+    real_git = run_set_level._git
+
+    def beaten_to_it(*args):
+        if args[0] == "push":
+            # Same name and commit, but another tag object.
+            git("tag", "-a", "other", "-m", "run on another computer")
+            git("push", "-q", "origin", f"refs/tags/other:refs/tags/{RUN}")
+        return real_git(*args)
+
+    monkeypatch.setattr(run_set_level, "_git", beaten_to_it)
+
+    with pytest.raises(SystemExit, match="not pushed"):
+        run_set_level.frozen_run()
+    assert git("tag", "--list", RUN) == ""
 
 
 def test_run_tag_is_on_origin_before_the_first_statistic(checkout, git, monkeypatch):

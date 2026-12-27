@@ -721,3 +721,40 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
   tag that commit `setlevel-frozen-2` and make the run.
 - Later PR: README, changelog, Scope of Work, the "Held" wording, old test
   tolerances and multi-arm mechanism tests.
+
+## Audit 2 fixes, part 4: before the freeze (2026-12-27)
+
+**Done**
+- The auditor checked `audit-2..audit-2-fixed` (`857454c`). Findings 1 to 7 are
+  fixed, and three new items had to be fixed before the freeze. The check is in
+  `docs/audits/`.
+- Failed push: the script now asks GitHub whether this exact tag arrived, and
+  tries again if it can't be reached. Before, a lost reply could use up the only
+  run with nothing computed.
+- Output files: both are tested before the run tag is pushed.
+- Report: it now says that sets can be flagged by chance and that longer runs of
+  bad sets make the flagged-share intervals worse.
+- dbt no longer receives `DBT_` variables, which could point it at another
+  project. A made-up test entirely on 2013-06-24 checks the window's first day.
+- 485 tests pass.
+
+**Correction**
+- Part 2 says the run stops if a report "was ever committed". The history check
+  misses a report on a branch that hasn't been fetched, and one added and then
+  deleted on a merged branch. The run tag covers both.
+
+**Learned**
+- A failed command doesn't prove that nothing happened: the push can arrive while
+  its reply is lost. Only the tag's own object id shows that it is this run's tag.
+
+**Checks**
+- All tests use made-up data. No sets have been formed and no set-level statistic
+  has been computed on Upworthy.
+
+**Next**
+- A short confirmation from the auditor, then `setlevel-frozen-2` and the run.
+- Before the confirmatory run: a check for negative impressions, and the parts
+  listed in Amendment 5, change 5.
+- Later PR: README, changelog, Scope of Work, the "Held" wording, old test
+  tolerances, multi-arm mechanism tests, and the `k_below == 0` assertion in
+  `tests/test_uplift.py`, which can never fail.

@@ -44,6 +44,9 @@ ARMS = [
     # Starts exactly when the window has ended.
     (9, "first-after", "2014-01-11 00:00:00.000", 900, 20),
     (10, "first-after", "2014-01-11 00:05:00.000", 950, 22),
+    # Every arm on the day before the window starts.
+    (11, "last-before", "2013-06-24 10:00:00.750", 1300, 33),
+    (12, "last-before", "2013-06-24 18:30:00.000", 1250, 31),
 ]
 
 
