@@ -634,3 +634,29 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Audit 2, in a separate chat. Then fix its findings, tag `setlevel-frozen-2`
   and run once on the exploratory split.
+
+## Audit 2 fixes, part 1: amendment and dbt test (2026-12-27)
+
+**Done**
+- Audit 2 reviewed `cdd87aa` (tag `audit-2`). It found no error in the
+  statistics, 8 important findings and several minor ones. Both audit reports
+  are in `docs/audits/` (#35).
+- Merged Amendment 5 (#34) before any fix: one run enforced by a pushed tag, a
+  verified data file, a fresh rebuild and saved per-set results.
+- Finding 5: `tests/test_dbt_models.py` runs a real `dbt build` on a made-up CSV
+  and checks the marts, the query and the segments. 447 tests pass.
+
+**Learned**
+- `dbt build` passed on all 13 SQL bugs planted to test this. `not_null` and
+  `unique` check the shape of the data, not whether the logic is right.
+- Using the latest arm instead of the earliest swaps two tied tests, which would
+  change which tests share a set.
+
+**Checks**
+- No sets have been formed and no set-level statistic has been computed on
+  Upworthy.
+
+**Next**
+- Fix 6, run safety (findings 1, 2 and 3), then Fix 7, the report.
+- Later PR: README, changelog, Scope of Work, the "Held" wording, old test
+  tolerances and multi-arm mechanism tests.
