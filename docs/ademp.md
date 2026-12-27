@@ -2,12 +2,13 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25 and 2026-12-26 (twice); see
+2026-12-25, 2026-12-26 (twice) and 2026-12-27; see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
-[Amendment 4](#amendment-4--2026-12-26) and
-[Amendment 5](#amendment-5--2026-12-26).** The original text below is
+[Amendment 4](#amendment-4--2026-12-26),
+[Amendment 5](#amendment-5--2026-12-26) and
+[Amendment 6](#amendment-6--2026-12-27).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -672,6 +673,9 @@ downloaded.
    > **Clarified (Amendment 5, changes 1, 2, 3 and 5):** the tag, what counts
    > as the one run, the data check, the per-set results and the code for the
    > confirmatory split are defined there.
+   >
+   > **Deviation (Amendment 6):** the confirmatory split was downloaded by
+   > accident before this order allows, and deleted without being opened.
 
 ### Amendment 3 — 2026-12-25
 
@@ -855,3 +859,41 @@ Upworthy, and the confirmatory split has not been downloaded.
    number is reported, not checked. These parts are implemented, tested on
    synthetic data, reviewed and tagged before the confirmatory split is
    downloaded.
+
+### Amendment 6 — 2026-12-27
+
+**Reason.** The confirmatory split was downloaded by accident before Amendment 2,
+change 7 allows. This amendment records what happened. It is made before the
+exploratory run.
+
+**What happened.** On 2026-12-27 at 17:14 (US Eastern time), while the published
+hash of the exploratory file was being checked, the "Download As Zip" button on
+OSF downloaded the whole archive, including the confirmatory and holdout splits,
+and the archive was unzipped. The names, sizes and dates of the files were seen.
+Neither split was opened, and no part of their contents was viewed or read by any
+script. The only file read was the exploratory one, to compute its SHA-256, which
+matched. The archive and the unzipped folder were permanently deleted at 17:23.
+The folder was not backed up or synced.
+
+**Results and information known before this amendment.** Everything disclosed in
+Amendments 2 to 5, and the auditor's check of the Audit 2 fixes
+(`docs/audits/ExperimentGuard-audit-2-check.md`). On synthetic data with a fifth
+of sets bad, that check and a repeat of it found that the Clopper–Pearson
+interval covers 37% to 40% when bad sets come in runs of about 10. The repeat
+also found 23% to 29% for runs of about 20. No sets have been formed and no
+set-level statistic has been computed on Upworthy.
+
+**Changes.**
+
+1. **Deviation.** The download broke the order of work in Amendment 2, change 7.
+   Because nothing in either split was seen, no rule, threshold or analysis in
+   this plan changes. The statements in Amendments 2 to 5 that the confirmatory
+   split had not been downloaded were true when they were written.
+2. **Before the next download.** The conditions in Amendment 2, change 7 and
+   Amendment 5, change 5 still apply. The confirmatory file is then downloaded
+   alone, from its own link, never as part of the whole archive. The holdout
+   split is not used in this study.
+3. **Frozen tag.** `setlevel-frozen-2` marks a commit that includes this
+   amendment. Its `src/`, `scripts/`, `transform/` and `tests/` folders are
+   identical to those the auditor checked at `audit-2-fixed-2`, unless that check
+   requires a further fix.

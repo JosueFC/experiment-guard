@@ -758,3 +758,28 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 - Later PR: README, changelog, Scope of Work, the "Held" wording, old test
   tolerances, multi-arm mechanism tests, and the `k_below == 0` assertion in
   `tests/test_uplift.py`, which can never fail.
+
+## Accidental download of the confirmatory split (2026-12-27)
+
+**What happened**
+- 17:14: while I was looking for the exploratory file's hash on OSF, "Download As
+  Zip" downloaded the whole archive, including the confirmatory and holdout
+  splits. I unzipped it and saw file names, sizes and dates.
+- I didn't open either split, and nothing else read them. `Downloads` isn't
+  backed up or synced.
+- 17:23: I permanently deleted the `.zip` and the folder.
+
+**Decisions**
+- Recorded as a deviation in Amendment 6. Nothing in the plan changes, because
+  nothing in either split was seen.
+- From now on, single files only, from their own links.
+
+**Checks**
+- The exploratory file from that download, my copy in `data/raw/` and the hash in
+  `scripts/download_upworthy.py` all match. OSF publishes that hash through its
+  API, not on the file's web page.
+- No sets have been formed and no set-level statistic has been computed on
+  Upworthy.
+
+**Next**
+- The auditor's final answer, then `setlevel-frozen-2` and the run.
