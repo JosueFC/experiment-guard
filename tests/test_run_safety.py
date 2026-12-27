@@ -70,6 +70,9 @@ def checkout(tmp_path, monkeypatch, git):
     monkeypatch.setattr(
         run_set_level, "REPORT_PATH", root / "docs" / "upworthy_set_level.md"
     )
+    monkeypatch.setattr(
+        run_set_level, "SETS_PATH", root / "data" / "derived" / "sets.csv"
+    )
     monkeypatch.setattr(run_set_level, "RAW_PATH", raw)
     monkeypatch.setattr(run_set_level, "SHA256", sha256_of(raw))
     # The made-up CSV has 5 tests, 11 arms and 2 flagged tests.
@@ -97,6 +100,7 @@ def no_statistics(monkeypatch):
     def computed(*args, **kwargs):
         raise AssertionError("a set-level statistic was computed")
 
+    monkeypatch.setattr(run_set_level, "set_rows", computed)
     monkeypatch.setattr(run_set_level, "summarise_all", computed)
 
 
@@ -202,21 +206,29 @@ def test_run_tag_only_in_this_checkout_stops_the_run(checkout, git, no_data):
         run_set_level.frozen_run()
 
 
-def test_report_in_the_folder_stops_the_run(checkout, no_data):
-    run_set_level.REPORT_PATH.write_text("report")
+@pytest.mark.parametrize("output", ["REPORT_PATH", "SETS_PATH"])
+def test_output_in_the_folder_stops_the_run(checkout, no_data, output):
+    path = getattr(run_set_level, output)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("results")
 
     with pytest.raises(SystemExit, match="already exists"):
         run_set_level.frozen_run()
 
 
-def test_report_committed_on_another_branch_stops_the_run(checkout, git, no_data):
-    git("switch", "-q", "-c", "report")
-    run_set_level.REPORT_PATH.write_text("report")
+@pytest.mark.parametrize("output", ["REPORT_PATH", "SETS_PATH"])
+def test_output_committed_on_another_branch_stops_the_run(
+    checkout, git, no_data, output
+):
+    path = getattr(run_set_level, output)
+    git("switch", "-q", "-c", "results")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("results")
     git("add", "-A")
-    git("commit", "-q", "-m", "add report")
+    git("commit", "-q", "-m", "add results")
     git("switch", "-q", "main")
 
-    assert not run_set_level.REPORT_PATH.exists()
+    assert not path.exists()
     with pytest.raises(SystemExit, match="git history"):
         run_set_level.frozen_run()
 
@@ -250,6 +262,18 @@ def test_failed_dbt_test_stops_the_run(checkout, git, no_statistics, monkeypatch
     raw.write_text(
         raw.read_text("utf-8").replace("2013-03-01 09:01:00.000", ""), "utf-8"
     )
+    monkeypatch.setattr(run_set_level, "SHA256", sha256_of(raw))
+
+    with pytest.raises(SystemExit, match="dbt build failed"):
+        run_set_level.frozen_run()
+    assert RUN not in tags_on_origin(git)
+
+
+def test_single_arm_test_stops_the_run(checkout, git, no_statistics, monkeypatch):
+    # The report says this cannot be among the excluded tests.
+    raw = run_set_level.RAW_PATH
+    lines = raw.read_text("utf-8").splitlines(keepends=True)
+    raw.write_text("".join(x for x in lines if not x.startswith("10,")), "utf-8")
     monkeypatch.setattr(run_set_level, "SHA256", sha256_of(raw))
 
     with pytest.raises(SystemExit, match="dbt build failed"):
@@ -310,7 +334,8 @@ def test_run_tag_is_on_origin_before_the_first_statistic(checkout, git, monkeypa
         assert expected in tags_on_origin(git)
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(run_set_level, "summarise_all", check_tag)
+    # The per-set results are the first statistics to be computed.
+    monkeypatch.setattr(run_set_level, "set_rows", check_tag)
 
     with pytest.raises(KeyboardInterrupt):
         run_set_level.frozen_run()
@@ -327,8 +352,9 @@ def test_deleting_the_report_does_not_allow_a_second_run(checkout, git):
     assert f"- Git commit: {git('rev-parse', 'HEAD')}" in report
     assert f"- Raw file SHA-256: {run_set_level.SHA256}" in report
 
-    # The audit's case: delete the report, and here the local tag too.
+    # The audit's case: delete the results, and here the local tag too.
     run_set_level.REPORT_PATH.unlink()
+    run_set_level.SETS_PATH.unlink()
     git("tag", "-d", RUN)
 
     with pytest.raises(SystemExit, match="the run is done"):

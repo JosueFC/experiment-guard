@@ -687,3 +687,37 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Fix 7, the report: findings 4, 6 and 7, and the minor ones about the report.
+
+## Audit 2 fixes, part 3: the report (2026-12-27)
+
+**Done**
+- Findings 4, 6 and 7, following Amendment 5, changes 3 and 4. The run saves one
+  row per complete set to `data/derived/upworthy_set_level_sets.csv`.
+- The report now gives the nominal rates, says that the flagged-share intervals
+  are too narrow if bad sets cluster in time, gives the coverage of the interval
+  from runs of 4, and says that Day 14 had already found excess flags outside
+  the window.
+- `tests/golden/set_level_report.md` holds the whole expected report for made-up
+  data. All five report breaks from the audit now fail a test. 475 tests pass.
+- Tests pin the 0.01 threshold, the master seed, the expected counts and both
+  tag names.
+
+**Decisions**
+- The per-set rows are saved just after the run tag and before the summaries, so
+  a later crash can't lose them.
+- Single-arm tests are not counted separately: they fail a dbt test, so they stop
+  the run.
+
+**Learned**
+- Comparing reports can't show that a safety check was deleted, because good data
+  gives the same report either way. It needs a test with bad data.
+
+**Checks**
+- All tests use made-up data. No sets have been formed and no set-level statistic
+  has been computed on Upworthy.
+
+**Next**
+- Tag `audit-2-fixed` and have the auditor check `audit-2..audit-2-fixed`. Then
+  tag that commit `setlevel-frozen-2` and make the run.
+- Later PR: README, changelog, Scope of Work, the "Held" wording, old test
+  tolerances and multi-arm mechanism tests.

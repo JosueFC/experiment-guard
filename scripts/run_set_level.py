@@ -4,6 +4,7 @@ Run from the repo root: uv run python -m scripts.run_set_level --frozen-run
 """
 
 import argparse
+import csv
 import math
 import os
 import platform
@@ -34,11 +35,16 @@ from experimentguard.setformation import (
     SetFormation,
     form_sets,
 )
-from experimentguard.setlevel import CLAIM_MESSAGE
+from experimentguard.setlevel import (
+    CLAIM_MESSAGE,
+    imbalance_count_check,
+    pooled_dispersion_check,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW_PATH = DEST
 REPORT_PATH = ROOT / "docs" / "upworthy_set_level.md"
+SETS_PATH = ROOT / "data" / "derived" / "upworthy_set_level_sets.csv"
 
 # The run is allowed only from this tag, which is created after Audit 2.
 FROZEN_TAG = "setlevel-frozen-2"
@@ -50,6 +56,21 @@ RUN_TAG = "setlevel-run-exploratory"
 MASTER_SEED = 20261226
 
 SEGMENTS = ("before", "inside", "after")
+
+# One row per complete set, with the columns listed in Amendment 5, change 3.
+SET_COLUMNS = (
+    "segment",
+    "position",
+    "first_created_at",
+    "last_created_at",
+    "sum_x",
+    "sum_df",
+    "phi",
+    "pooled_p_value",
+    "pooled_flagged",
+    "n_p_below_half",
+    "count_flagged",
+)
 
 # Exploratory split, from the Day 13 devlog entry: tests, arms, flagged tests.
 EXPECTED_COUNTS = (4_873, 22_666, 1_050)
@@ -115,6 +136,45 @@ def summarise_all(
     }
 
 
+def set_rows(formation: SetFormation) -> list[dict[str, object]]:
+    """Return one row per complete set, with the keys in SET_COLUMNS.
+
+    Positions start at 1 in each segment. Segments follow the order in SEGMENTS.
+    """
+    rows: list[dict[str, object]] = []
+    for name in SEGMENTS:
+        segment = getattr(formation, name)
+        for position, test_set in enumerate(segment.sets, start=1):
+            counts = [record.arm_counts for record in test_set]
+            pooled = pooled_dispersion_check(counts)
+            count = imbalance_count_check(counts)
+            rows.append(
+                {
+                    "segment": name,
+                    "position": position,
+                    "first_created_at": test_set[0].first_created_at,
+                    "last_created_at": test_set[-1].first_created_at,
+                    "sum_x": pooled.statistic,
+                    "sum_df": pooled.df,
+                    "phi": pooled.phi,
+                    "pooled_p_value": pooled.p_value,
+                    "pooled_flagged": pooled.flagged,
+                    "n_p_below_half": count.n_imbalanced,
+                    "count_flagged": count.flagged,
+                }
+            )
+    return rows
+
+
+def save_set_rows(rows: Sequence[dict[str, object]]) -> None:
+    """Write the rows to SETS_PATH as CSV, creating its folder if needed."""
+    SETS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with SETS_PATH.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=SET_COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def _interval(ci: tuple[float, float]) -> str:
     if math.isnan(ci[0]):
         return "not estimable"
@@ -127,6 +187,12 @@ def _share(result: CheckSummary, n_sets: int) -> str:
     return f"{result.n_flagged}/{n_sets} = {result.share:.4f} ({_interval(result.ci)})"
 
 
+def _approximate(summary: SegmentSummary) -> str:
+    if math.isnan(summary.phi_ci[0]):
+        return "not applicable"
+    return "yes" if summary.phi_ci_approximate else "no"
+
+
 def format_report(
     summaries: dict[str, SegmentSummary],
     *,
@@ -137,7 +203,7 @@ def format_report(
     lines = [
         "# Set-level checks on the Upworthy exploratory split",
         "",
-        "Amendment 2, change 6 of docs/ademp.md, with Amendments 3 and 4. Generated",
+        "Amendment 2, change 6 of docs/ademp.md, with Amendments 3 to 5. Generated",
         "by `scripts/run_set_level.py`; do not edit by hand.",
         "",
         "## Set formation",
@@ -153,9 +219,14 @@ def format_report(
 
     lines += [
         "",
+        "A test is excluded if any arm's expected count is below 5. A test with one",
+        "arm would have stopped the run, because it fails a dbt test.",
+        "",
         "## Share of sets flagged",
         "",
-        "Flagged sets / complete sets, with the exact Clopper-Pearson 95% interval.",
+        "Flagged sets / complete sets, with the Clopper-Pearson 95% interval. Under",
+        "random equal assignment, pooled dispersion flags 1% of sets and the",
+        "imbalance count flags 0.59%.",
         "",
         "| Segment | Pooled dispersion (primary) | Imbalance count (secondary) |",
         "|---|---|---|",
@@ -166,31 +237,43 @@ def format_report(
 
     lines += [
         "",
+        "These intervals assume that sets are independent. If bad sets cluster in",
+        "time, they are too narrow: in simulations with bad sets in runs of about 4,",
+        "they contained the true share 62% to 67% of the time, not 95%.",
+        "",
         "## Dispersion φ over complete sets",
         "",
-        f"95% intervals from {N_RESAMPLES:,} resamples of single sets, and of runs of",
-        f"{RUN_LENGTH} consecutive sets as a sensitivity analysis for clustering in",
-        "time. φ is an estimate, not a test.",
+        "φ is close to 1 under random equal assignment. It is an estimate, not a",
+        f"test. The 95% intervals come from {N_RESAMPLES:,} resamples of single sets,",
+        f"and of runs of {RUN_LENGTH} consecutive sets as a sensitivity analysis.",
         "",
         "| Segment | φ | Single sets | Runs of sets | Approximate |",
         "|---|---|---|---|---|",
     ]
     for name, s in summaries.items():
         phi = "not estimable" if math.isnan(s.phi) else f"{s.phi:.4f}"
-        approximate = "yes" if s.phi_ci_approximate else "no"
         lines.append(
             f"| {name} | {phi} | {_interval(s.phi_ci)} | {_interval(s.phi_run_ci)} "
-            f"| {approximate} |"
+            f"| {_approximate(s)} |"
         )
     lines += [
         "",
         f"Intervals need at least {MIN_SETS_FOR_PHI_CI} complete sets, and are",
-        f"approximate below {MIN_SETS_FOR_FULL_PHI_CI}.",
+        f"approximate below {MIN_SETS_FOR_FULL_PHI_CI}. For independent sets, the",
+        "interval from runs of sets contained the true φ 87% of the time with 20 sets,",
+        "92% with 52 and 93% with 95, so it is somewhat too narrow. Both intervals are",
+        "too narrow if bad sets cluster in time. Their widths are not evidence for or",
+        "against clustering.",
         "",
         "## Reading the results",
         "",
-        "The segment inside the window is a positive control, not evidence: the",
-        "window was found by looking for imbalance.",
+        "- The segment inside the window is a positive control, not evidence: the",
+        "  window was found by looking for imbalance.",
+        "- The segments before and after the window are not a fresh test. Day 14 had",
+        "  already flagged 18 of 3,823 tests there at p < 0.001, against about 4",
+        "  expected.",
+        f"- Results for each set are in `{SETS_PATH.name}`. No analysis",
+        "  of them was planned, so any pattern found there is exploratory.",
     ]
     if any(s.pooled.n_flagged or s.count.n_flagged for s in summaries.values()):
         lines += ["", "For every flagged set, the checks claim only this:", ""]
@@ -221,18 +304,15 @@ def check_library_source() -> None:
 
 
 def check_no_earlier_report() -> None:
-    """Stop if the report exists now, or was ever committed on any branch."""
-    if REPORT_PATH.exists():
-        raise SystemExit(f"{REPORT_PATH.name} already exists; the run is done")
-    report_arg = (
-        REPORT_PATH.relative_to(ROOT).as_posix()
-        if REPORT_PATH.is_relative_to(ROOT)
-        else str(REPORT_PATH)
-    )
-    if _git("log", "--all", "--oneline", "--", report_arg):
-        raise SystemExit(
-            f"{REPORT_PATH.name} already exists in git history; the run is done"
-        )
+    """Stop if either output exists now, or was ever committed on any branch."""
+    for path in (REPORT_PATH, SETS_PATH):
+        if path.exists():
+            raise SystemExit(f"{path.name} already exists; the run is done")
+        rel_path = path.relative_to(ROOT).as_posix()
+        if _git("log", "--all", "--oneline", "--", rel_path):
+            raise SystemExit(
+                f"{path.name} already exists in git history; the run is done"
+            )
 
 
 def check_tags() -> str:
@@ -350,6 +430,7 @@ def frozen_run() -> None:
 
     # Stage 3: push the run tag, then compute the first statistic.
     claim_run(commit)
+    save_set_rows(set_rows(formation))
     summaries = summarise_all(formation, master_seed=MASTER_SEED)
     report = format_report(
         summaries,
@@ -368,7 +449,8 @@ def frozen_run() -> None:
     )
     with REPORT_PATH.open("w", encoding="utf-8", newline="\n") as f:
         f.write(report)
-    print(report)
+    # Not the report itself: φ cannot be printed on every Windows console.
+    print(f"Saved {REPORT_PATH.name} and {SETS_PATH.name}")
 
 
 def main() -> None:
