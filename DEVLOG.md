@@ -603,3 +603,34 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Write the rest of Amendment 2, change 6 (marts to records, flagged shares and
   φ with intervals) on synthetic data, then Audit 2.
+
+## Day 15d: segment summary and run script (2026-12-26)
+
+**Done**
+- Merged Amendment 4 (#31) before writing the code: Clopper-Pearson for flagged
+  shares, a bootstrap over sets for φ, and a second φ interval from runs of 4
+  consecutive sets.
+- Added `segmentsummary.py` (#32): flagged shares and φ for one segment.
+- Added `scripts/run_set_level.py`: the query from the marts to records, the
+  seeds, the report and a guard. 444 tests pass.
+
+**Decisions**
+- Clopper-Pearson over Wilson: near 1%, Wilson covered as little as 89%.
+- The number of resamples and the run length are constants, not arguments, so
+  the registered analysis can't be run with other values unnoticed.
+- The run script stops before opening the database unless the code is exactly
+  the `setlevel-frozen-2` commit, the tree is clean and no report exists.
+
+**Learned**
+- If faults cluster in time, a 95% interval can cover far less: about 60% in
+  made-up data. Runs of 4 sets help but don't fix it.
+- Tests with only two kinds of set couldn't tell a 90% interval from a 95% one.
+  An independent calculation on varied sets could.
+
+**Checks**
+- All tests use synthetic data. No sets have been formed and no set-level
+  statistic has been computed on Upworthy.
+
+**Next**
+- Audit 2, in a separate chat. Then fix its findings, tag `setlevel-frozen-2`
+  and run once on the exploratory split.
