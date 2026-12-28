@@ -234,6 +234,22 @@ def test_output_committed_on_another_branch_stops_the_run(
         run_set_level.frozen_run()
 
 
+def test_output_removed_by_a_merge_still_stops_the_run(checkout, git, no_data):
+    # The merge keeps main's files, so a plain git log would skip the report.
+    git("switch", "-q", "-c", "results")
+    run_set_level.REPORT_PATH.write_text("report")
+    git("add", "-A")
+    git("commit", "-q", "-m", "add report")
+    git("switch", "-q", "main")
+    git("merge", "-q", "-s", "ours", "-m", "merge without the report", "results")
+    git("branch", "-D", "results")
+    git("tag", "-f", "-a", FROZEN, "-m", "frozen")
+    git("push", "-q", "-f", "origin", "main", FROZEN)
+
+    with pytest.raises(SystemExit, match="git history"):
+        run_set_level.frozen_run()
+
+
 # --- The data: before the run tag and any statistic --------------------------
 
 
@@ -251,6 +267,24 @@ def test_changed_raw_file_stops_the_run(checkout, git, no_statistics, monkeypatc
     monkeypatch.setattr(
         run_set_level, "rebuild_marts", lambda path: pytest.fail("dbt was run")
     )
+
+    with pytest.raises(SystemExit, match="published SHA-256"):
+        run_set_level.frozen_run()
+    assert RUN not in tags_on_origin(git)
+
+
+def test_raw_file_replaced_during_the_rebuild_stops_the_run(
+    checkout, git, no_statistics, monkeypatch
+):
+    # The counts still match, so only the hash can show that the data changed.
+    real_rebuild = run_set_level.rebuild_marts
+
+    def replace_then_rebuild(db_path):
+        raw = run_set_level.RAW_PATH
+        raw.write_text(raw.read_text("utf-8").replace(",1050,", ",1950,"), "utf-8")
+        real_rebuild(db_path)
+
+    monkeypatch.setattr(run_set_level, "rebuild_marts", replace_then_rebuild)
 
     with pytest.raises(SystemExit, match="published SHA-256"):
         run_set_level.frozen_run()
@@ -497,6 +531,20 @@ def test_run_claimed_elsewhere_at_the_same_moment_stops_the_run(
     with pytest.raises(SystemExit, match="not pushed"):
         run_set_level.frozen_run()
     assert git("tag", "--list", RUN) == ""
+
+
+def test_each_attempt_makes_a_different_tag_object(checkout, git, monkeypatch):
+    # Same commit, author and second: without something unique in the message,
+    # two attempts would make the same object and both would claim the run.
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-12-27T12:00:00+00:00")
+    objects = set()
+    for _ in range(2):
+        run_set_level.claim_run(git("rev-parse", "HEAD"))
+        objects.add(git("rev-parse", f"refs/tags/{RUN}"))
+        git("tag", "-d", RUN)
+        git("push", "-q", "origin", f":refs/tags/{RUN}")
+
+    assert len(objects) == 2
 
 
 def test_run_tag_is_on_origin_before_the_first_statistic(checkout, git, monkeypatch):
