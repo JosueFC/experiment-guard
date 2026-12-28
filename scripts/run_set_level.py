@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -324,7 +325,7 @@ def check_no_earlier_report() -> None:
         if path.exists():
             raise SystemExit(f"{path.name} already exists; the run is done")
         rel_path = path.relative_to(ROOT).as_posix()
-        if _git("log", "--all", "--oneline", "--", rel_path):
+        if _git("log", "--all", "--full-history", "--oneline", "--", rel_path):
             raise SystemExit(
                 f"{path.name} already exists in git history; the run is done"
             )
@@ -452,7 +453,7 @@ def claim_run(commit: str) -> None:
         RUN_TAG,
         commit,
         "-m",
-        f"Exploratory set-level run on {FROZEN_TAG}",
+        f"Exploratory set-level run on {FROZEN_TAG}, attempt {uuid.uuid4()}",
     )
     tag_object = _git("rev-parse", f"refs/tags/{RUN_TAG}")
     try:
@@ -489,6 +490,8 @@ def frozen_run() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         db_path = Path(tmpdir) / "experimentguard.duckdb"
         rebuild_marts(db_path)
+        # Again, in case the file changed while dbt was reading it.
+        check_raw_file()
         with duckdb.connect(str(db_path), read_only=True) as con:
             records = load_records(con)
     check_counts(records)

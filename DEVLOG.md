@@ -791,3 +791,35 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
   final only on the last check, after about 50 seconds. 488 tests pass.
 - Next: confirmation from the auditor, one review by a model from another
   company, then the freeze.
+
+## Final review before the freeze (2026-12-27)
+
+**Done**
+- The auditor confirmed `audit-2-fixed-3` (`c5dabb6`) as ready to freeze.
+- GPT-6.3 Astra, a model from another company, reviewed the same commit. It found
+  no numerical error in the statistics and four weaknesses in the run's
+  safeguards. Both replies are in `docs/audits/`.
+- Three of the four are fixed, each with a test that failed before:
+  - the raw file's hash is checked again after the dbt rebuild;
+  - every run tag's message has a unique id, so two attempts can't make the same
+    tag object;
+  - the history check uses `--full-history`, so it also finds a report that a
+    merge left out.
+- 491 tests pass.
+
+**Decisions**
+- The fourth, separate fetch and push addresses for `origin`, is checked by hand
+  before the run. Checking GitHub again after every successful push would add a
+  new way to lose the run.
+
+**Correction**
+- Part 4 says that only the tag's own object id shows that it is this run's tag.
+  That is true only if each tag is unique: the same commit, author, message and
+  second give the same id.
+
+**Checks**
+- All tests use made-up data. No sets have been formed and no set-level statistic
+  has been computed on Upworthy.
+
+**Next**
+- A last look at this change, then `setlevel-frozen-2` and the run.
