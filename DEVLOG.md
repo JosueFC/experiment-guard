@@ -784,7 +784,7 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - The auditor's final answer, then `setlevel-frozen-2` and the run.
 
-# Audit 2 fixes, part 5: a tag that arrives late (2026-12-27)
+## Audit 2 fixes, part 5: a tag that arrives late (2026-12-27)
 
 - The auditor found one more way to lose the run: if GitHub answered before it
   had registered the pushed tag, the script gave up at once. "Not shown" is now
