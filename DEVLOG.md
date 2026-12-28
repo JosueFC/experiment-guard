@@ -784,7 +784,7 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - The auditor's final answer, then `setlevel-frozen-2` and the run.
 
-## Audit 2 fixes, part 5: a tag that arrives late (2026-12-27)
+# Audit 2 fixes, part 5: a tag that arrives late (2026-12-27)
 
 - The auditor found one more way to lose the run: if GitHub answered before it
   had registered the pushed tag, the script gave up at once. "Not shown" is now
@@ -823,3 +823,50 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - A last look at this change, then `setlevel-frozen-2` and the run.
+
+## Day 16, part 1: the exploratory set-level run (2026-12-27)
+
+**Done**
+- The auditor confirmed `audit-2-fixed-4` (`632052b`) as ready to freeze. Tagged
+  it `setlevel-frozen-2`.
+- Ran the set-level checks once. The run tag `setlevel-run-exploratory` was made
+  at 22:57:40 (US Eastern), and the script finished on the first attempt.
+- Committed `docs/upworthy_set_level.md` and
+  `data/derived/upworthy_set_level_sets.csv` as the script wrote them, before
+  discussing the numbers. Recomputing the report from the saved rows gives the
+  same shares, φ and φ intervals.
+
+**My prediction, sent at 22:53, before the run**
+
+> - Pooled dispersion (primary): Likely higher than 1% across `before` + `after`
+>   combined—most plausibly roughly ~2% to 10% (~4 to 19 flagged sets out of
+>   190–191), and possibly higher (~17%–18%) if the excess comes from mild
+>   dispersion across every test rather than a small number of broken tests. One
+>   segment could still look close to 1% if most of the already-known outliers sit
+>   in the other.
+> - Imbalance count (secondary): Likely near nominal (0.59%) or modestly higher
+>   (~0.5% to 2%, roughly 1 to 4 sets combined) if the excess is concentrated in a
+>   few tests or a couple of bad sets, rising closer to ~5% only if mild
+>   dispersion affects most tests outside the window.
+> - `φ` over complete sets: Likely above 1, probably in the ~1.02 to 1.15 range
+>   combined (and up to ~1.25 in the pervasive-dispersion case)—modest compared
+>   with `inside`, where 70.0% of tests flagged at `p < 0.001`, though likely above
+>   the null noise band (~0.98 to 1.02 across 190 sets).
+
+**Results**
+
+| Segment | Sets | Pooled dispersion | Imbalance count | φ (95% interval) |
+|---|---|---|---|---|
+| before | 17 | 10 (58.8%) | 2 (11.8%) | 1.69 (not estimable) |
+| inside | 52 | 52 (100%) | 52 (100%) | 15.60 (13.48 to 17.78) |
+| after | 174 | 9 (5.2%) | 2 (1.1%) | 8.84 (1.05 to 24.58) |
+
+**Against the prediction (before and after combined, 191 sets)**
+- Pooled dispersion: 19 sets (9.9%), at the top of the predicted range.
+- Imbalance count: 4 sets (2.1%), at the top of the predicted range.
+- φ: 8.36, far above the predicted range. One set causes this: set 26 after the
+  window has φ = 1,228. This split was not planned, so it is exploratory.
+
+**Next**
+- Interpret the results with a clear head: write `docs/upworthy_exploratory.md`,
+  then `docs/confirmatory_plan.md`, before the confirmatory split is downloaded.
