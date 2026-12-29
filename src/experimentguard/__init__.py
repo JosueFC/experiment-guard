@@ -1,6 +1,12 @@
 from experimentguard.bootstrap import BootstrapResult, bootstrap_diff_means
 from experimentguard.dispersion import DispersionResult, count_dispersion_test
 from experimentguard.means import welch_ttest
+from experimentguard.peeking import (
+    PeekingCheckResult,
+    PeekingRate,
+    peeking_check,
+    peeking_false_positive_rate,
+)
 from experimentguard.power import sample_size_two_proportions
 from experimentguard.proportions import two_proportion_ztest
 from experimentguard.results import ComparisonResult
@@ -23,6 +29,8 @@ __all__ = [
     "DispersionResult",
     "ImbalanceCountResult",
     "LiftResult",
+    "PeekingCheckResult",
+    "PeekingRate",
     "PooledDispersionResult",
     "SRMResult",
     "SimulatedExperiment",
@@ -31,6 +39,8 @@ __all__ = [
     "count_dispersion_test",
     "eligible_tests",
     "imbalance_count_check",
+    "peeking_check",
+    "peeking_false_positive_rate",
     "pooled_dispersion_check",
     "proportion_lift",
     "sample_size_two_proportions",

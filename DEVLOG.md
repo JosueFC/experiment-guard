@@ -936,3 +936,45 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Write the code for the confirmatory run, starting with tests for the decision
   rule. The split stays closed until that code is reviewed and tagged.
+
+## Day 17: peeking (2026-12-28)
+
+**Done**
+- Added `peeking_false_positive_rate`. It simulates A/A tests that are checked at
+  evenly spaced looks and stopped at the first p < alpha.
+- Added `peeking_check`. It flags an analysis with more than one uncorrected look.
+- 547 tests pass.
+
+**My prediction, before any code**
+- 10 looks give a false-positive rate of 19.3%, not the 40% of the shortcut
+  1 − 0.95¹⁰. The looks reuse the same data, so they are not independent.
+
+**Results** (A/A tests, 10% baseline, 20,000 users per arm, 100,000 simulations,
+alpha = 0.05, seed 1700 + number of looks)
+
+| Looks | False-positive rate | MCSE | Theory |
+|---|---|---|---|
+| 1 | 5.09% | 0.07% | 5.00% |
+| 5 | 14.04% | 0.11% | 14.17% |
+| 10 | 19.32% | 0.12% | 19.34% |
+| 20 | 24.83% | 0.14% | 24.79% |
+
+- This is a demonstration, not part of the main simulation study. The ADEMP plan
+  has 1, 5 and 20 looks, but not 10.
+
+**Learned**
+- My first version used the pooled z-test, but the library and the plan use the
+  unpooled one. The test did not catch it, because it compared the code with a
+  second copy of the same formula. It now compares with `two_proportion_ztest`.
+- A correct false-positive rate does not prove that the simulation is correct. The
+  number of users and the arm sizes needed their own tests.
+
+**Limits**
+- `peeking_check` trusts the number of looks it is given. It cannot find looks that
+  nobody reported.
+
+**Correction to Day 16, part 3**
+- The code for the confirmatory run is planned for just before Day 31, not next.
+
+**Next**
+- Day 18: multiple-testing corrections.
