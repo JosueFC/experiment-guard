@@ -161,6 +161,11 @@ def test_peeking_check_cases():
     assert peeking_check(5, corrected=True).flagged is False
 
 
+def test_single_look_message_says_that_the_count_is_reported():
+    # The check cannot know about looks that nobody reported.
+    assert "reported look" in peeking_check(1).message
+
+
 @pytest.mark.parametrize("bad_looks", [0, -1, 2.5, True, False])
 def test_peeking_check_rejects_invalid_n_looks(bad_looks):
     with pytest.raises(ValueError):

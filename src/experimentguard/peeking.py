@@ -132,7 +132,11 @@ def peeking_false_positive_rate(
 
 
 def peeking_check(n_looks: int, *, corrected: bool = False) -> PeekingCheckResult:
-    """Flag an analysis with more than one uncorrected look."""
+    """Flag an analysis with more than one uncorrected look.
+
+    The check relies on the number of looks it is given. It cannot find looks that
+    nobody reported, and final counts alone cannot prove them.
+    """
     looks = _validate_positive_int(n_looks, name="n_looks")
     if not isinstance(corrected, bool):
         raise ValueError(f"corrected must be a bool, got {corrected!r}")
@@ -142,7 +146,7 @@ def peeking_check(n_looks: int, *, corrected: bool = False) -> PeekingCheckResul
             flagged=False,
             n_looks=looks,
             corrected=corrected,
-            message="Single look: no peeking inflation.",
+            message="One reported look: no peeking inflation if that is correct.",
         )
     if corrected:
         return PeekingCheckResult(
