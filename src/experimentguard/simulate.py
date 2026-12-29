@@ -21,6 +21,14 @@ class SimulatedExperiment:
     total_treatment: int
 
 
+@dataclass(frozen=True, slots=True)
+class ConversionLog:
+    """Event ids for the conversions of one simulated experiment."""
+
+    control_event_ids: tuple[int, ...]
+    treatment_event_ids: tuple[int, ...]
+
+
 def _check_positive_int(name: str, value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, numbers.Integral):
         raise ValueError(f"{name} must be a positive integer, got {value!r}")
@@ -36,6 +44,7 @@ def simulate_binary_experiment(
     relative_lift: float,
     n_per_arm: int,
     cluster_size: int = 1,
+    treatment_loss: float = 0.0,
     seed: int | np.random.Generator | None = None,
 ) -> SimulatedExperiment:
     """Simulate one two-arm experiment with a known true relative lift.
@@ -62,11 +71,16 @@ def simulate_binary_experiment(
         cluster_size: Users per assignment cluster, a positive integer that
             divides ``2 * n_per_arm``. The default, 1, assigns each user
             individually.
+        treatment_loss: Probability that a treatment user is lost, between 0
+            and 1 inclusive. Lost users are removed only from treatment
+            non-converters, so losing more than the available non-converters
+            leaves only converters.
         seed: Seed or random generator passed to ``np.random.default_rng``.
             Passing an ``int`` creates a fresh generator (identical calls
             repeat); passing an existing ``Generator`` uses it directly and
             advances its state across calls. Draw order: number of treatment
-            clusters, control conversions, treatment conversions.
+            clusters, control conversions, treatment conversions, and (only
+            when ``treatment_loss > 0``) lost treatment users.
 
     Returns:
         A frozen :class:`SimulatedExperiment` with plain Python ``int`` fields.
@@ -75,8 +89,8 @@ def simulate_binary_experiment(
         ValueError: If ``baseline_rate`` is not strictly between 0 and 1; if
             ``relative_lift`` is not finite and greater than -1; if the
             treatment rate would exceed 1; if ``n_per_arm`` or ``cluster_size`` is
-            not a positive integer; or if ``2 * n_per_arm`` is not divisible by
-            ``cluster_size``.
+            not a positive integer; if ``2 * n_per_arm`` is not divisible by
+            ``cluster_size``; or if ``treatment_loss`` is not between 0 and 1.
     """
     # Written this way, NaN also fails the range check.
     if not 0 < baseline_rate < 1:
@@ -92,6 +106,11 @@ def simulate_binary_experiment(
         raise ValueError(
             f"2 * n_per_arm ({2 * n}) must be divisible by cluster_size ({m})"
         )
+    # Written this way, NaN also fails the range check.
+    if not 0 <= treatment_loss <= 1:
+        raise ValueError(
+            f"treatment_loss must be between 0 and 1, got {treatment_loss}"
+        )
 
     target_rate = baseline_rate * (1 + relative_lift)
     if target_rate > 1:
@@ -106,9 +125,62 @@ def simulate_binary_experiment(
     successes_control = int(rng.binomial(n_ctrl, baseline_rate))
     successes_treatment = int(rng.binomial(n_trt, target_rate))
 
+    if treatment_loss > 0:
+        lost = int(rng.binomial(n_trt, treatment_loss))
+        non_converters = n_trt - successes_treatment
+        n_trt -= min(lost, non_converters)
+
     return SimulatedExperiment(
         successes_control=successes_control,
         total_control=n_ctrl,
         successes_treatment=successes_treatment,
         total_treatment=n_trt,
+    )
+
+
+def simulate_conversion_log(
+    experiment: SimulatedExperiment,
+    *,
+    duplicate_rate: float = 0.0,
+    seed: int | np.random.Generator | None = None,
+) -> ConversionLog:
+    """List one id per conversion, and log some conversions twice.
+
+    For tests and demos (docs/ademp.md, Amendment 8). Ids are 1, 2, 3 and so on,
+    and continue from the control arm into the treatment arm, so the arms never
+    share an id.
+
+    Args:
+        experiment: The experiment whose conversions are listed.
+        duplicate_rate: Probability that a conversion is logged a second time with
+            the same id, between 0 and 1 inclusive. The same rate applies to both
+            arms. The default, 0, gives a healthy log.
+        seed: Seed or random generator passed to ``np.random.default_rng``.
+
+    Returns:
+        A frozen :class:`ConversionLog` with one tuple of ids for each arm.
+
+    Raises:
+        ValueError: If ``duplicate_rate`` is not between 0 and 1.
+    """
+    if not 0 <= duplicate_rate <= 1:
+        raise ValueError(
+            f"duplicate_rate must be between 0 and 1, got {duplicate_rate}"
+        )
+
+    n_ctrl = experiment.successes_control
+    n_trt = experiment.successes_treatment
+    ctrl_ids = np.arange(1, n_ctrl + 1)
+    trt_ids = np.arange(n_ctrl + 1, n_ctrl + n_trt + 1)
+
+    rng = np.random.default_rng(seed)
+    if duplicate_rate > 0:
+        ctrl_twice = rng.random(n_ctrl) < duplicate_rate
+        trt_twice = rng.random(n_trt) < duplicate_rate
+        ctrl_ids = np.repeat(ctrl_ids, 1 + ctrl_twice)
+        trt_ids = np.repeat(trt_ids, 1 + trt_twice)
+
+    return ConversionLog(
+        control_event_ids=tuple(ctrl_ids.tolist()),
+        treatment_event_ids=tuple(trt_ids.tolist()),
     )

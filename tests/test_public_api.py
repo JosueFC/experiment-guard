@@ -34,6 +34,8 @@ EXPECTED_PUBLIC_API = (
     "orphan_event_check",
     "DuplicateEventResult",
     "duplicate_event_check",
+    "ConversionLog",
+    "simulate_conversion_log",
 )
 
 

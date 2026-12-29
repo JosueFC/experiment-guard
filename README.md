@@ -56,7 +56,8 @@ pip install "git+https://github.com/JosueFC/experiment-guard"
 
 **Planning and simulation**
 - `sample_size_two_proportions`: sample size for a target effect
-- `simulate_binary_experiment`: experiments with a known true effect
+- `simulate_binary_experiment`: experiments with a known true effect, with optional clustered assignment or lost users
+- `simulate_conversion_log`: a list of conversion ids, with optional double logging
 - `peeking_false_positive_rate`: how much repeated looks inflate false positives
 
 ## Early results
