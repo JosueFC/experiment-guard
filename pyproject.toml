@@ -1,6 +1,6 @@
 [project]
 name = "experimentguard"
-version = "0.1.1"
+version = "0.2.0"
 description = "Analyse A/B test results and flag experiments whose conclusions should not be trusted."
 readme = "README.md"
 license = "MIT"

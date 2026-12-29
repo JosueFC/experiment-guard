@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+Nothing in this release breaks code written for 0.1.1, and seeded simulations give
+the same results as before.
+
+### Added
+- `srm_check`: sample ratio mismatch for two or more arms, with equal or custom
+  intended shares.
+- `pooled_dispersion_check` and `imbalance_count_check`: look for assignment problems
+  across a set of experiments. `eligible_tests` selects the experiments they can use.
+- `peeking_check` flags more than one uncorrected look, based on the number of looks
+  reported. `peeking_false_positive_rate` simulates how much repeated looks inflate
+  false positives.
+- `adjust_pvalues`: Bonferroni, Holm and Benjamini-Hochberg corrections.
+- `duplicate_assignment_check`, `orphan_event_check` and `duplicate_event_check`: users
+  in several arms, events from users who were never assigned, and events recorded more
+  than once.
+- `simulate_binary_experiment` accepts `treatment_loss`, which removes treatment users
+  who did not convert.
+- `simulate_conversion_log` lists the conversions of a simulated experiment, with
+  optional double logging.
+
+### Deprecated
+- `count_dispersion_test` and `DispersionResult` will be removed in 1.0. Use
+  `pooled_dispersion_check`, which accepts two or more arms. The old test can also flag
+  a steady loss of users as clumping when experiment sizes vary.
+
+### Notes
+- The modules `countblock`, `setformation` and `segmentsummary` are internal to the
+  Upworthy analysis. They may change or move without notice.
+
 ## [0.1.1] - 2026-12-22
 
 ### Fixed
@@ -43,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sample_size_two_proportions`: per-group sample size for a two-proportion test from a baseline rate and a relative minimum detectable effect.
 - `simulate_binary_experiment` and `SimulatedExperiment`: seeded simulator for binary-outcome experiments with a known true relative lift, validated by a 10,000-run A/A test (rejection rate within 5% ± 2 Monte Carlo standard errors) and a power check against the sample-size calculator.
 
-[Unreleased]: https://github.com/JosueFC/experiment-guard/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/JosueFC/experiment-guard/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/JosueFC/experiment-guard/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/JosueFC/experiment-guard/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/JosueFC/experiment-guard/releases/tag/v0.1.0
