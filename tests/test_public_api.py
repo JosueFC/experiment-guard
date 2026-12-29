@@ -32,6 +32,8 @@ EXPECTED_PUBLIC_API = (
     "OrphanEventResult",
     "duplicate_assignment_check",
     "orphan_event_check",
+    "DuplicateEventResult",
+    "duplicate_event_check",
 )
 
 
