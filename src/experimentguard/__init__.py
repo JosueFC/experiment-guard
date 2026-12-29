@@ -1,4 +1,10 @@
 from experimentguard.bootstrap import BootstrapResult, bootstrap_diff_means
+from experimentguard.dataquality import (
+    DuplicateAssignmentResult,
+    OrphanEventResult,
+    duplicate_assignment_check,
+    orphan_event_check,
+)
 from experimentguard.dispersion import DispersionResult, count_dispersion_test
 from experimentguard.means import welch_ttest
 from experimentguard.multipletesting import adjust_pvalues
@@ -28,8 +34,10 @@ __all__ = [
     "BootstrapResult",
     "ComparisonResult",
     "DispersionResult",
+    "DuplicateAssignmentResult",
     "ImbalanceCountResult",
     "LiftResult",
+    "OrphanEventResult",
     "PeekingCheckResult",
     "PeekingRate",
     "PooledDispersionResult",
@@ -39,8 +47,10 @@ __all__ = [
     "adjust_pvalues",
     "bootstrap_diff_means",
     "count_dispersion_test",
+    "duplicate_assignment_check",
     "eligible_tests",
     "imbalance_count_check",
+    "orphan_event_check",
     "peeking_check",
     "peeking_false_positive_rate",
     "pooled_dispersion_check",
