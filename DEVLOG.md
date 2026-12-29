@@ -870,3 +870,33 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 **Next**
 - Interpret the results with a clear head: write `docs/upworthy_exploratory.md`,
   then `docs/confirmatory_plan.md`, before the confirmatory split is downloaded.
+
+## Day 16, part 2: could unequal arm shares explain the excess? (2026-12-28)
+
+**Done**
+- Wrote `scripts/allocation_sensitivity.py`. It asks how unequal the arm shares
+  would have to be, in every test, to give the φ we saw. One arm gets (1 + r)
+  times the share of each other arm.
+- Added a second question: with that r, how many sets would each check flag?
+  This is exploratory, because it was not in the plan.
+
+**My guesses, before running the script**
+- r of about 1% for φ = 1.07 and about 3% for φ = 1.69. The script gave 0.95%
+  and 3.05%.
+
+**Results**
+- after: r = 10.41% would flag every set. Only 5.2% (pooled) and 1.1% (count)
+  were flagged, so the same r in every test cannot explain this segment.
+- before: r = 3.05% predicts 84.7% and 41.2%. We saw 58.8% and 11.8%, so the
+  same r in every test fits poorly.
+- after without set 26: r = 0.95% predicts 3.0% and 1.3%. We saw 4.6% and 1.2%,
+  so it cannot be ruled out. That does not show it is true.
+
+**Learned**
+- φ alone can suggest a wrong story. The flagged shares test that story.
+- The non-central chi-square formula is an approximation. It was noticeably off
+  for a two-arm test with 2,000 impressions.
+- `bool("False")` is `True`, so flags read from a CSV need an explicit check.
+
+**Next**
+- Write `docs/upworthy_exploratory.md`, starting with the registered results.
