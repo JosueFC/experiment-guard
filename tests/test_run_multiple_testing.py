@@ -1,14 +1,26 @@
 """Tests for the multiple-testing analysis; made-up numbers only."""
 
+import duckdb
 import numpy as np
 import pytest
 from scipy.stats import chi2_contingency
+from scripts import run_multiple_testing
 from scripts.run_multiple_testing import (
+    Experiment,
     click_pvalues,
     count_significant,
     is_eligible,
+    load_experiments,
+    run_shuffled,
     shuffle_clicks,
+    split_groups,
 )
+
+BALANCED = (10_000, 10_000)
+SRM_FAILURE = (10_000, 9_500)
+ENOUGH = (100, 110)
+FEW = (3, 2)
+
 
 # --- click_pvalues -----------------------------------------------------------
 
@@ -156,3 +168,165 @@ def test_holm_can_find_more_than_bonferroni():
 
 def test_alpha_is_used():
     assert count_significant([0.01, 0.02, 0.03, 0.04], alpha=0.025)["uncorrected"] == 2
+
+
+# --- split_groups ------------------------------------------------------------
+
+
+def test_each_experiment_goes_to_the_right_group():
+    ok = Experiment("ok", BALANCED, ENOUGH, False)
+    srm = Experiment("srm", SRM_FAILURE, ENOUGH, False)
+    few = Experiment("few", BALANCED, FEW, False)
+    both = Experiment("both", SRM_FAILURE, FEW, False)
+    second_ok = Experiment("a-second-ok", BALANCED, ENOUGH, False)
+    inside_srm = Experiment("inside-srm", SRM_FAILURE, ENOUGH, True)
+    inside_few = Experiment("inside-few", BALANCED, FEW, True)
+
+    groups = split_groups([ok, srm, few, both, inside_srm, inside_few, second_ok])
+
+    # Each group keeps the input order.
+    assert groups.main == [ok, second_ok]
+    assert groups.main_with_srm == [ok, srm, second_ok]
+    assert groups.inside == [inside_srm]
+    assert groups.n_srm_only == 1
+    assert groups.n_few_clicks_only == 1
+    assert groups.n_both == 1
+    assert groups.n_inside_few_clicks == 1
+
+
+def test_outside_counts_add_up():
+    kinds = [(BALANCED, ENOUGH), (SRM_FAILURE, ENOUGH), (BALANCED, FEW)]
+    kinds.append((SRM_FAILURE, FEW))
+    # 5, 4, 3 and 2 experiments of the four kinds.
+    experiments = [
+        Experiment(f"{kind}-{i}", impressions, clicks, False)
+        for kind, (impressions, clicks) in enumerate(kinds)
+        for i in range(5 - kind)
+    ]
+
+    groups = split_groups(experiments)
+
+    counts = (groups.n_srm_only, groups.n_few_clicks_only, groups.n_both)
+    assert (len(groups.main), *counts) == (5, 4, 3, 2)
+
+
+# --- run_shuffled ------------------------------------------------------------
+
+
+def _different_arms(n_experiments):
+    """Experiments whose real clicks differ a lot between arms."""
+    return [
+        Experiment(str(i), (3_000 + i, 3_500, 4_000), (20, 60, 140), False)
+        for i in range(n_experiments)
+    ]
+
+
+def test_shuffled_summary_is_close_to_theory():
+    summary = run_shuffled(_different_arms(40), n_repeats=2_000, seed=1)
+
+    assert (summary.n_experiments, summary.n_repeats) == (40, 2_000)
+    # 40 * 0.05 = 2 false positives on average, with SD sqrt(40 * 0.05 * 0.95).
+    sd = np.sqrt(40 * 0.05 * 0.95)
+    assert abs(summary.mean_uncorrected - 2) <= 4 * sd / np.sqrt(2_000)
+    assert summary.mean_uncorrected_mcse == pytest.approx(sd / np.sqrt(2_000), rel=0.1)
+    # At least one false positive: about 4.9% for all three corrections.
+    assert set(summary.any_share) == {"bonferroni", "holm", "bh"}
+    for method, share in summary.any_share.items():
+        assert abs(share - 0.049) <= 4 * np.sqrt(0.049 * 0.951 / 2_000)
+        expected_mcse = np.sqrt(share * (1 - share) / 2_000)
+        assert summary.any_share_mcse[method] == pytest.approx(expected_mcse)
+
+
+def test_shuffled_summary_is_reproducible():
+    experiments = _different_arms(5)
+    first = run_shuffled(experiments, n_repeats=200, seed=2)
+
+    assert run_shuffled(experiments, n_repeats=200, seed=2) == first
+    assert run_shuffled(experiments, n_repeats=200, seed=3) != first
+
+
+def test_identical_experiments_are_shuffled_independently():
+    # If they all got the same shuffle, they would be significant together, and
+    # Bonferroni would find at least one far less often than 4.9%.
+    experiment = Experiment("same", (3_000, 3_500, 4_000), (70, 70, 80), False)
+    summary = run_shuffled([experiment] * 40, n_repeats=2_000, seed=4)
+
+    assert summary.any_share["bonferroni"] > 0.02
+
+
+def test_share_counts_repeats_not_false_positives(monkeypatch):
+    # Every p-value is 0, so each repeat has 3 false positives.
+    monkeypatch.setattr(
+        run_multiple_testing, "click_pvalues", lambda _, clicks: np.zeros(len(clicks))
+    )
+
+    summary = run_shuffled(_different_arms(3), n_repeats=10, seed=6)
+
+    assert summary.mean_uncorrected == 3
+    assert summary.any_share == {"bonferroni": 1.0, "holm": 1.0, "bh": 1.0}
+
+
+# --- loading and main --------------------------------------------------------
+
+
+@pytest.fixture
+def db_path(tmp_path):
+    path = tmp_path / "made_up.duckdb"
+    with duckdb.connect(str(path)) as con:
+        con.execute(
+            "create table fct_tests as select * from (values"
+            " ('t2', false), ('t1', false), ('t3', true)"
+            ") as t(test_id, in_flagged_window)"
+        )
+        # Arms are stored out of order on purpose.
+        con.execute(
+            "create table fct_arms as select * from (values"
+            " ('t2', 'p4', 10000, 300), ('t1', 'p2', 9900, 105),"
+            " ('t2', 'p3', 10000, 100), ('t1', 'p1', 10000, 100),"
+            " ('t3', 'p5', 10000, 100), ('t3', 'p6', 5000, 90)"
+            ") as t(test_id, package_id, impressions, clicks)"
+        )
+    return path
+
+
+def test_load_experiments_groups_and_orders_the_arms(db_path):
+    assert load_experiments(db_path) == [
+        Experiment("t1", (10_000, 9_900), (100, 105), False),
+        Experiment("t2", (10_000, 10_000), (100, 300), False),
+        Experiment("t3", (10_000, 5_000), (100, 90), True),
+    ]
+
+
+def test_real_mode_prints_the_counts(db_path, monkeypatch, capsys):
+    monkeypatch.setattr(run_multiple_testing, "DB_PATH", db_path)
+
+    run_multiple_testing.main(["--real"])
+    out = capsys.readouterr().out
+
+    assert "tested in the main result:  2" in out
+    main_row = next(line for line in out.splitlines() if "main result)" in line)
+    # Only t2 differs clearly between its arms: 1 of 2 for every method.
+    assert main_row.count("1 (50.0%)") == 4
+    assert "Shuffled" not in out
+
+
+def test_shuffled_mode_never_tests_the_real_clicks(db_path, monkeypatch, capsys):
+    def fail(*args, **kwargs):
+        raise AssertionError("the real clicks were tested")
+
+    monkeypatch.setattr(run_multiple_testing, "DB_PATH", db_path)
+    monkeypatch.setattr(run_multiple_testing, "DEFAULT_N_REPEATS", 50)
+    monkeypatch.setattr(run_multiple_testing, "SHUFFLE_SEED", 5)
+    monkeypatch.setattr(run_multiple_testing, "real_counts", fail)
+
+    run_multiple_testing.main(["--shuffled"])
+    out = capsys.readouterr().out
+
+    assert "2 experiments, 50 repeats" in out
+    assert "bonferroni" in out
+
+
+@pytest.mark.parametrize("argv", [[], ["--shuffled", "--real"]])
+def test_exactly_one_mode_is_required(argv):
+    with pytest.raises(SystemExit):
+        run_multiple_testing.main(argv)
