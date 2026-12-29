@@ -900,3 +900,39 @@ Set up the repo with a src/ layout, ruff, pytest, pre-commit and CI on Python 3.
 
 **Next**
 - Write `docs/upworthy_exploratory.md`, starting with the registered results.
+
+## Day 16, part 3: write-up and confirmatory plan (2026-12-28)
+
+**Done**
+- Wrote `docs/upworthy_exploratory.md` (#46). It keeps planned results apart from
+  patterns noticed afterwards.
+- Wrote `docs/confirmatory_plan.md` and Amendment 7. They fix what counts as
+  confirming the excess dispersion outside the window, before the confirmatory
+  split is downloaded for analysis.
+- Two AI models reviewed the draft plan, and one of them checked the final rule.
+
+**Decisions**
+- `before` and `after` get separate verdicts, never one for both.
+- The share of flagged sets decides whether there is more dispersion than chance.
+  φ only judges size, against 1.10.
+- The limits for a large excess, 10% of sets and φ = 1.10, are my judgment.
+- If the positive control fails, both verdicts are labelled "not confirmatory",
+  permanently.
+
+**What the reviews changed**
+- My draft also needed both φ intervals to be above 1. In simulations, that missed
+  about half of the faults that hit several sets in a row. The share alone found
+  96% to 100% of them, with false alarms below 1%.
+- Extreme sets, like set 26, are now listed whatever the verdict.
+
+**Learned**
+- An extra condition is not free. It can block real findings without preventing
+  false alarms.
+- Failing to find an excess does not show that there is none. Ruling out a large
+  one needs its own rule.
+- With about 4.7 times as many tests over the same dates, 4 sets in a row cover
+  about 2 days after the window instead of 11.
+
+**Next**
+- Write the code for the confirmatory run, starting with tests for the decision
+  rule. The split stays closed until that code is reviewed and tagged.
