@@ -26,7 +26,12 @@ from experimentguard.setlevel import (
     imbalance_count_check,
     pooled_dispersion_check,
 )
-from experimentguard.simulate import SimulatedExperiment, simulate_binary_experiment
+from experimentguard.simulate import (
+    ConversionLog,
+    SimulatedExperiment,
+    simulate_binary_experiment,
+    simulate_conversion_log,
+)
 from experimentguard.srm import SRMResult, srm_check
 from experimentguard.uplift import LiftResult, proportion_lift
 
@@ -35,6 +40,7 @@ __version__ = "0.1.1"
 __all__ = [
     "BootstrapResult",
     "ComparisonResult",
+    "ConversionLog",
     "DispersionResult",
     "DuplicateAssignmentResult",
     "DuplicateEventResult",
@@ -61,6 +67,7 @@ __all__ = [
     "proportion_lift",
     "sample_size_two_proportions",
     "simulate_binary_experiment",
+    "simulate_conversion_log",
     "srm_check",
     "two_proportion_ztest",
     "welch_ttest",
