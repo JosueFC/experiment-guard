@@ -2,13 +2,14 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice) and 2026-12-27; see
+2026-12-25, 2026-12-26 (twice), 2026-12-27 and 2026-12-28; see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
 [Amendment 4](#amendment-4--2026-12-26),
-[Amendment 5](#amendment-5--2026-12-26) and
-[Amendment 6](#amendment-6--2026-12-27).** The original text below is
+[Amendment 5](#amendment-5--2026-12-26),
+[Amendment 6](#amendment-6--2026-12-27) and
+[Amendment 7](#amendment-7--2026-12-28).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -664,6 +665,9 @@ downloaded.
    > **Clarified (Amendment 4, changes 1 to 5):** both intervals, a sensitivity
    > interval for clustering in time, the resampling seeds and the treatment of
    > segments with few or no complete sets are defined there.
+   >
+   > **Amended (Amendment 7, change 1):** for the confirmatory split, the φ
+   > intervals are also used to judge the size of an excess.
 
 7. **Order of work.** Simulate the count-only block; check the pass rule;
    freeze the code with a git tag; run the checks once on the exploratory
@@ -761,11 +765,19 @@ Upworthy, and the confirmatory split has not been downloaded.
 
    > **Amended (Amendment 5, change 4):** "A wider second interval suggests
    > clustering" is withdrawn, and the coverage of this interval is stated.
+   >
+   > **Amended (Amendment 7, changes 1 and 3):** for the confirmatory split, this
+   > interval is part of the decision rule, and an interval from runs of 19 sets
+   > is added.
 
 4. **Seeds.** `SeedSequence(20261226).spawn(6)` is created fresh in every run
    and used with the PCG64 generator. The segments before, inside and after use
    children 0, 1 and 2 for the interval in change 2, and children 3, 4 and 5
    for the interval in change 3.
+
+   > **Extended (Amendment 7, change 3):** the confirmatory run uses `spawn(9)`.
+   > The first six children are the same.
+
 5. **Segments with few sets.** The number of complete sets is always reported.
    With no complete set, both flagged shares, φ and all intervals are reported
    as NaN, meaning "not estimable", never as 0. With 1 to 19 complete sets, φ
@@ -835,6 +847,10 @@ Upworthy, and the confirmatory split has not been downloaded.
    decisions, the pooled p-value and the number of tests with p < 0.5. No
    analysis of these rows is planned. Any pattern found in them is reported as
    exploratory.
+
+   > **Amended (Amendment 7, change 2):** for the confirmatory split, the analyses
+   > listed in `docs/confirmatory_plan.md` are planned.
+
 4. **Reading the intervals (amends Amendment 4, changes 3 and 5).** The sentence
    "A wider second interval suggests clustering" is withdrawn, because the second
    interval is often wider when sets are independent. The two φ intervals are
@@ -897,3 +913,51 @@ set-level statistic has been computed on Upworthy.
    amendment. Its `src/`, `scripts/`, `transform/` and `tests/` folders are
    identical to those the auditor checked at `audit-2-fixed-2`, unless that check
    requires a further fix.
+
+### Amendment 7 — 2026-12-28
+
+**Reason.** `docs/confirmatory_plan.md` fixes what counts as confirming the excess
+dispersion outside the window. Reviews of its draft by two AI models found that the
+draft used φ in ways that Amendments 2 and 4 do not allow, and planned analyses
+that Amendment 5 does not mention. This amendment records those departures. It is
+made before the code for the confirmatory split is written.
+
+**Results and information known before this amendment.** The exploratory set-level
+results (`docs/upworthy_set_level.md`) and their interpretation, including
+exploratory analyses (`docs/upworthy_exploratory.md`). The decision rule was
+therefore chosen after seeing the exploratory results. Scratch simulations used
+made-up sets, the exploratory test sizes and the exploratory set results. They
+found that:
+
+- the draft rule, which also required both φ lower bounds to be above 1, found an
+  excess in 45% of segments of 80 sets with 8 bad sets in a row (φ = 3), and in 48%
+  of segments of 812 sets with 12. Using the share of flagged sets alone, these
+  became 100% and 96%, and false alarms stayed below 1%;
+- the behaviour of the final rule is as shown in section 4 of the confirmatory
+  plan.
+
+The confirmatory split has not been opened. Its accidental download is described in
+Amendment 6.
+
+**Changes (for the confirmatory split only).**
+
+1. **φ and the size of an excess (amends Amendment 2, change 6.4 and Amendment 4,
+   change 3).** Whether there is more dispersion than chance is decided by the share
+   of sets flagged by pooled dispersion, and never by φ. Both φ intervals, from
+   single sets and from runs of 4, are then compared with 1.10 to judge whether an
+   excess is large. The interval from runs of 4 is therefore part of the decision
+   rule, and not only a sensitivity analysis.
+2. **Planned analyses of the per-set rows (amends Amendment 5, change 3).** The
+   analyses in sections 5 and 6 of the confirmatory plan are planned. They are the
+   extreme sets, the results without the worst 1% of sets, the results without sets
+   near the window, and the sets on the dates of exploratory set 26. Any other
+   pattern found in the rows is exploratory.
+3. **Longer runs (extends Amendment 4, changes 3 and 4).** In a segment with at
+   least 380 complete sets, a third φ interval resamples runs of 19 consecutive
+   sets, with everything else as in Amendment 4, change 3. It is descriptive. The
+   seeds come from `SeedSequence(20261226).spawn(9)`. Children 0 to 5 are used as
+   before, and children 6, 7 and 8 are used for this interval in the segments
+   before, inside and after.
+4. **Code (extends Amendment 5, change 5).** The decision rule and the results in
+   sections 5 and 6 of the confirmatory plan are implemented, tested on synthetic
+   data, reviewed and tagged before the confirmatory split is downloaded.
