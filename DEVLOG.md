@@ -1038,3 +1038,58 @@ Real clicks, outside the window, as a share of the experiments tested:
 | Uncorrected | 20% to 35% |
 | Benjamini-Hochberg | 10% to 25% |
 | Bonferroni | 3% to 10% |
+
+**Done**
+- Added `adjust_pvalues` (Bonferroni, Holm and Benjamini-Hochberg). It matches
+  statsmodels.
+- Added `scripts/run_multiple_testing.py`. The code was committed (`6e225a7`) before
+  it was run, first on shuffled clicks and then once on the real ones.
+
+**Experiments tested**
+- Outside the window: 3,786 of 3,823. Of the others, 18 failed the SRM check and 19
+  had too few clicks. None did both.
+- Inside the window: 1,046 of 1,050. The other 4 had too few clicks.
+
+**Result 1: shuffled clicks, no real differences** (1,000 repeats, seed 20261229)
+- On average, 187.1 of 3,786 experiments were significant without a correction
+  (4.94%, MCSE 0.45 experiments).
+- Share of repeats with at least one false positive: Bonferroni 4.1%, Holm 4.1%,
+  Benjamini-Hochberg 4.3% (MCSE 0.6 percentage points each).
+- The average is slightly but clearly below 5%. The chi-square test flags too few
+  experiments when clicks are few, which is a likely reason.
+
+**Result 2: real clicks**
+
+| Group | Tested | Uncorrected | Bonferroni | Holm | Benjamini-Hochberg |
+|---|---|---|---|---|---|
+| Outside (main result) | 3,786 | 1,682 (44.4%) | 362 (9.6%) | 367 (9.7%) | 1,292 (34.1%) |
+| Outside, SRM failures kept in | 3,804 | 1,692 (44.5%) | 365 (9.6%) | 371 (9.8%) | 1,302 (34.2%) |
+| Inside (illustration only) | 1,046 | 506 (48.4%) | 164 (15.7%) | 168 (16.1%) | 407 (38.9%) |
+
+- Benjamini-Hochberg reduced the number of significant results from 1,682 to 1,292
+  (77% kept). Bonferroni reduced it to 362 (22% kept).
+
+**My predictions**
+- Shuffled data: right for both, within noise for Bonferroni.
+- Real clicks: too low for uncorrected (20% to 35%) and Benjamini-Hochberg (10% to
+  25%). Bonferroni was inside my range (3% to 10%), near the top.
+
+**What it means**
+- Chance alone gives about 187 significant experiments, and there were 1,682. So
+  click rates differed between packages in many experiments.
+- How many exactly is uncertain. Upworthy's editors watched results before stopping,
+  which adds false positives that no correction removes.
+- The corrections answer different questions. Bonferroni protects against even one
+  false positive in 3,786. Benjamini-Hochberg accepts that up to about 5% of its
+  results may be false, on average.
+- The higher shares inside the window are not evidence of better packages. Most of
+  those experiments failed the SRM check, so their p-values cannot be trusted.
+
+**Learned**
+- "Exactly 5 expected clicks" was sometimes rejected because of rounding. Comparing
+  whole numbers fixed it.
+- My first test against statsmodels compared only values of 1.0 for Bonferroni and
+  Holm, so it could not fail. A test needs cases where the two sides can differ.
+
+**Next**
+- Day 19: checks for duplicate and missing events.
