@@ -978,3 +978,47 @@ alpha = 0.05, seed 1700 + number of looks)
 
 **Next**
 - Day 18: multiple-testing corrections.
+
+## Day 18, part 1: the multiple-testing rule (2026-12-28)
+
+**Decided before computing any click p-value**
+- One comparison is one experiment: a Pearson chi-square test, without continuity
+  correction, of whether the click rate is the same in all its arms (packages).
+- The main result uses experiments outside the flagged window. Two groups are left
+  out before testing, and the number in each is reported: experiments that failed
+  the SRM check (p < 0.001), and experiments with fewer than 5 expected clicks in
+  any arm, at the experiment's overall click rate.
+- The counts are also reported with the SRM failures kept in.
+- Bonferroni, Holm and Benjamini-Hochberg all use the 0.05 level. The number of
+  tests is the number of experiments actually tested, not only the significant ones.
+- The 1,050 experiments inside the window are reported separately, with their own
+  correction, as an illustration and not as valid evidence. Only the rule about
+  expected clicks applies to them. SRM failures stay in, because most of these
+  experiments failed that check.
+- The main analysis is repeated 1,000 times on data with no real differences: each
+  experiment's clicks are shared out at random among its arms, in proportion to
+  impressions. The report gives the average number of false positives without a
+  correction, and for each correction, the share of repeats with at least one, with
+  its MCSE. That share should be close to 5% or lower.
+- A significant result is evidence that click rates differ between packages. It
+  does not show which package is best, or whether the headline or the image caused
+  it.
+
+**Known when the rule was fixed**
+- Outside the window, 18 of 3,823 experiments failed the SRM check (Day 14), and 19
+  have fewer than 5 expected clicks in an arm. One of those 19 has no clicks. The two
+  groups may overlap.
+- Inside the window, 735 of 1,050 failed the SRM check, and 4 have fewer than 5
+  expected clicks in an arm.
+- The click counts used only each experiment's total clicks. No arms were compared.
+- Three AI models reviewed the design. None of them saw any click results.
+
+**Limits known in advance**
+- Upworthy's editors watched results and decided when to stop. This is peeking, and
+  no multiple-testing correction repairs it.
+- The tests assume independent sessions, but one person may be counted twice.
+- In shuffled data, the chi-square test gave up to 2.4 times too many p-values below
+  Bonferroni's limit when an experiment had 8 arms and 5 expected clicks in each. The
+  1,000 repeats measure this error for the real mix of experiments.
+- Results that are no longer significant after a correction were not shown to be
+  false.
