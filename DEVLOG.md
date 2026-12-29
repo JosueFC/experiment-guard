@@ -1093,3 +1093,51 @@ Real clicks, outside the window, as a share of the experiments tested:
 
 **Next**
 - Day 19: checks for duplicate and missing events.
+
+## Day 19: data-quality checks (2026-12-29)
+
+**Done**
+- Added `duplicate_assignment_check`. It finds users assigned to more than one arm.
+- Added `orphan_event_check`. It finds events from users who were never assigned.
+- Added `duplicate_event_check`. It finds events recorded more than once.
+- All three give the counts, the share, and up to 5 example ids to investigate.
+
+**Decision: do not reuse filepulse**
+- filepulse checks one table and one column at a time. These checks need two columns
+  (user and arm) or two tables (assignments and events).
+- It is an app, not a library: it is not on PyPI, installs under the name `app`, and
+  would raise the number of installed packages from 3 to 42.
+- The idea I keep from it: report counts and examples, not only pass or fail.
+
+**Other decisions**
+- One bad user or event is enough to flag an experiment. A team that accepts some
+  errors can set `max_share`.
+- Duplicate events are found by event id, not by user or time. A second purchase has
+  its own id, while a repeated log line has the same one.
+- A repeated row for the same user and arm is counted, but never flagged. The user
+  still saw only one version.
+- Ids must be all text or all whole numbers, and never blank. Otherwise "1" and 1
+  would look like two users, and every event could look like an orphan.
+
+**Learned**
+- My tests for bad ids passed for the wrong reason: `["u1", True]` was rejected for
+  mixing types, not because of `True`. When testing an error, only one thing should
+  be wrong.
+- A missing id in a CSV file is read as an empty text. My first version counted all
+  blank ids as one user in several arms.
+
+- Double logging can create a false win even if it affects both arms equally. With 500
+  and 555 conversions from 10,000 users per arm, p = 0.082. If every conversion is
+  logged twice, p = 0.011.
+- Read `git diff --stat` before committing. An old copy of this file from my downloads
+  folder deleted 459 lines. It never reached GitHub.
+
+**Limits**
+- The checks do not look at time, so an event before its user's assignment is not
+  found.
+- They cannot find events that were never recorded.
+- Without event ids, a double-logged event cannot be told apart from a real second
+  one.
+
+**Next**
+- Day 20: planted failures in the simulator, and release v0.2.0.
