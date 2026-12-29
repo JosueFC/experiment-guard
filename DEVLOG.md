@@ -1022,3 +1022,19 @@ alpha = 0.05, seed 1700 + number of looks)
   1,000 repeats measure this error for the real mix of experiments.
 - Results that are no longer significant after a correction were not shown to be
   false.
+
+## Day 18, part 2: multiple testing (2026-12-29)
+
+**My predictions, before running the analysis**
+
+Shuffled data, with no real differences:
+- About 189.5 of 3,790 experiments are significant without a correction, on average.
+- Bonferroni finds at least one in about 4.9% of the 1,000 repeats.
+
+Real clicks, outside the window, as a share of the experiments tested:
+
+| | Range |
+|---|---|
+| Uncorrected | 20% to 35% |
+| Benjamini-Hochberg | 10% to 25% |
+| Bonferroni | 3% to 10% |
