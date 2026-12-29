@@ -23,6 +23,10 @@ EXPECTED_PUBLIC_API = (
     "eligible_tests",
     "imbalance_count_check",
     "pooled_dispersion_check",
+    "PeekingCheckResult",
+    "PeekingRate",
+    "peeking_check",
+    "peeking_false_positive_rate",
 )
 
 
