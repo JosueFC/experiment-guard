@@ -2,14 +2,15 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27 and 2026-12-28; see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28 and 2026-12-29; see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
 [Amendment 4](#amendment-4--2026-12-26),
 [Amendment 5](#amendment-5--2026-12-26),
-[Amendment 6](#amendment-6--2026-12-27) and
-[Amendment 7](#amendment-7--2026-12-28).** The original text below is
+[Amendment 6](#amendment-6--2026-12-27),
+[Amendment 7](#amendment-7--2026-12-28) and
+[Amendment 8](#amendment-8--2026-12-29).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -77,6 +78,9 @@ and missing events checks. They need a different data-generating mechanism
 (many metrics or variants per experiment, and event-level logs), and will get
 their own ADEMP plan, added as an amendment or a separate document before their
 simulation code is written.
+
+> **Amended (Amendment 8):** the simulator may create a log of conversions with
+> planted duplicates, for tests and the demo only. No rates are reported from it.
 
 > **Amended (Amendment 1, change 10):** the second ADEMP plan also covers
 > Welch's t-test, the bootstrap, relative lift, CUPED, regression adjustment
@@ -961,3 +965,32 @@ Amendment 6.
 4. **Code (extends Amendment 5, change 5).** The decision rule and the results in
    sections 5 and 6 of the confirmatory plan are implemented, tested on synthetic
    data, reviewed and tagged before the confirmatory split is downloaded.
+
+### Amendment 8 — 2026-12-29
+
+**Reason.** The simulator needs to plant duplicate events, so that the tests and the
+demo can show what `duplicate_event_check` finds. This plan says that event-level logs
+get their own plan before their simulation code is written. This amendment is that
+plan. It is made before that code exists.
+
+**Results and information known before this amendment.** None from simulated event
+logs. The library's checks for duplicate assignments, orphan events and duplicate
+events exist and have unit tests.
+
+**Changes.**
+
+1. **A conversion log.** The simulator may turn the totals of one simulated experiment
+   into a list of conversion ids for each arm. Each conversion has its own id. With
+   probability d, independently, a conversion is logged a second time with the same id.
+   The same d applies to both arms, and d = 0 is the healthy case.
+2. **Use.** The log is used only in tests and in the demo. It is not a factor in the
+   simulation study, and the 243 original scenarios and the later blocks do not change.
+3. **No rates.** With its default settings, `duplicate_event_check` flags every log
+   that contains a repeated id, and no log without one. Its detection and false-alarm
+   rates are therefore known from its definition, and a simulation would not add
+   anything. If rates are ever needed, for example for a check that works without event
+   ids, they get their own plan first.
+4. **Allocation error in the simulator.** `simulate_binary_experiment` gains the
+   allocation error λ exactly as defined in Amendment 1, change 1: the number of lost
+   treatment users is Binomial(N_T, λ), drawn only from non-converters. If there are
+   fewer non-converters than that, all of them are lost.
