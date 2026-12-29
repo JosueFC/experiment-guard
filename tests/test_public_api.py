@@ -27,6 +27,7 @@ EXPECTED_PUBLIC_API = (
     "PeekingRate",
     "peeking_check",
     "peeking_false_positive_rate",
+    "adjust_pvalues",
 )
 
 

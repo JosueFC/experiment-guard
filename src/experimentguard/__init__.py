@@ -1,6 +1,7 @@
 from experimentguard.bootstrap import BootstrapResult, bootstrap_diff_means
 from experimentguard.dispersion import DispersionResult, count_dispersion_test
 from experimentguard.means import welch_ttest
+from experimentguard.multipletesting import adjust_pvalues
 from experimentguard.peeking import (
     PeekingCheckResult,
     PeekingRate,
@@ -35,6 +36,7 @@ __all__ = [
     "SRMResult",
     "SimulatedExperiment",
     "__version__",
+    "adjust_pvalues",
     "bootstrap_diff_means",
     "count_dispersion_test",
     "eligible_tests",
