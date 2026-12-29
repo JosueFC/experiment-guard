@@ -28,6 +28,10 @@ EXPECTED_PUBLIC_API = (
     "peeking_check",
     "peeking_false_positive_rate",
     "adjust_pvalues",
+    "DuplicateAssignmentResult",
+    "OrphanEventResult",
+    "duplicate_assignment_check",
+    "orphan_event_check",
 )
 
 
