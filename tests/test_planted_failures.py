@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from experimentguard.dataquality import duplicate_event_check
-from experimentguard.dispersion import count_dispersion_test
+from experimentguard.setlevel import pooled_dispersion_check
 from experimentguard.simulate import (
     SimulatedExperiment,
     simulate_binary_experiment,
@@ -17,9 +17,11 @@ from experimentguard.srm import srm_check
 
 
 def _dispersion_flagged(experiments):
-    return count_dispersion_test(
-        [experiment.total_control for experiment in experiments],
-        [experiment.total_treatment for experiment in experiments],
+    return pooled_dispersion_check(
+        [
+            (experiment.total_control, experiment.total_treatment)
+            for experiment in experiments
+        ]
     ).flagged
 
 
@@ -259,7 +261,7 @@ def test_conversion_log_invalid_duplicate_rate_raises_value_error(bad_rate):
 # --- cluster_size ------------------------------------------------------------
 
 
-def test_cluster_size_ten_is_flagged_by_count_dispersion_test():
+def test_cluster_size_ten_is_flagged_by_pooled_dispersion_check():
     clustered = [
         simulate_binary_experiment(
             baseline_rate=0.10,

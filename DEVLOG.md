@@ -1141,3 +1141,38 @@ Real clicks, outside the window, as a share of the experiments tested:
 
 **Next**
 - Day 20: planted failures in the simulator, and release v0.2.0.
+
+## Day 20: planted failures and release 0.2.0 (2026-12-29)
+
+**Done**
+- The simulator can now plant four failures, each with a severity:
+
+| Failure | Setting | Check that finds it |
+|---|---|---|
+| Broken allocation | `treatment_loss` | `srm_check` |
+| Correlated assignment | `cluster_size` | `pooled_dispersion_check` |
+| Peeking | `n_looks` in `peeking_false_positive_rate` | `peeking_check` |
+| Duplicate events | `duplicate_rate` in `simulate_conversion_log` | `duplicate_event_check` |
+
+- Wrote Amendment 8 before the code for the conversion log, as the ADEMP plan asks.
+- Released version 0.2.0.
+
+**Decisions**
+- Lost users come only from treatment users who did not convert, as the plan says. This
+  makes the treatment rate look better than it is. Losing users at random would only
+  make the arm smaller.
+- `count_dispersion_test` is deprecated. `pooled_dispersion_check` does its job for any
+  number of arms, and the old test can mistake a steady loss for clumping when
+  experiment sizes vary.
+- `countblock`, `setformation` and `segmentsummary` are internal, but I will only rename
+  them after the confirmatory run. The run script uses them, and that run should use the
+  same tested code as the exploratory one.
+
+**Learned**
+- With the same seed, a healthy and a broken experiment should differ only in what was
+  planted. That one test catches most accidental changes.
+- My first tests used names from an old version of the simulator, so all of them failed
+  with `TypeError`. Read the current code before writing tests for it.
+
+**Next**
+- Days 21 to 25: the simulation study.

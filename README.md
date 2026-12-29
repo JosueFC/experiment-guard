@@ -45,8 +45,8 @@ pip install "git+https://github.com/JosueFC/experiment-guard"
 - `orphan_event_check`: events from users who were never assigned
 - `duplicate_event_check`: the same event recorded more than once
 - `peeking_check`: flags more than one uncorrected look, based on the number of looks you report
-- `pooled_dispersion_check` and `imbalance_count_check`: look for assignment problems across sets of 20 experiments
-- `count_dispersion_test`: the same idea for a batch of two-arm experiments
+- `pooled_dispersion_check`: looks for assignment problems across many experiments
+- `imbalance_count_check`: the same idea for a set of exactly 20 experiments
 
 **What does it say?**
 - `two_proportion_ztest` (unpooled by default) and `welch_ttest`

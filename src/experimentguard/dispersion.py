@@ -1,5 +1,6 @@
 """Count-dispersion check for clumped assignment (docs/ademp.md, Amendment 1)."""
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -36,7 +37,17 @@ def count_dispersion_test(
     with sqrt(n) and does not cancel completely.)
 
     Covers two-arm 50/50 experiments only.
+
+    .. deprecated:: 0.2.0
+        Use :func:`pooled_dispersion_check`, which accepts two or more arms. This
+        function will be removed in 1.0.
     """
+    warnings.warn(
+        "count_dispersion_test is deprecated and will be removed in 1.0; "
+        "use pooled_dispersion_check instead",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     ctrl = np.asarray(control_counts, dtype=float)
     trt = np.asarray(treatment_counts, dtype=float)
 

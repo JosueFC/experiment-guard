@@ -8,6 +8,9 @@ import pytest
 from experimentguard.dispersion import count_dispersion_test
 from experimentguard.simulate import simulate_binary_experiment
 
+# Every test here uses the deprecated function on purpose.
+pytestmark = pytest.mark.filterwarnings("ignore:count_dispersion_test is deprecated")
+
 TOL = 1e-10
 
 
@@ -124,3 +127,11 @@ def test_random_assignment_false_alarm_rate_within_2_mcse():
 def test_invalid_input_raises(control, treatment, alpha, message):
     with pytest.raises(ValueError, match=message):
         count_dispersion_test(control, treatment, alpha=alpha)
+
+
+def test_deprecation_warning_names_the_replacement():
+    with pytest.warns(DeprecationWarning, match="pooled_dispersion_check") as record:
+        count_dispersion_test([100, 101, 99], [100, 99, 101])
+
+    # The warning points at the caller's line, not at the library.
+    assert record[0].filename == __file__
