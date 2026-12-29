@@ -41,6 +41,9 @@ pip install "git+https://github.com/JosueFC/experiment-guard"
 
 **Can I trust this experiment?**
 - `srm_check`: sample ratio mismatch, for two or more arms
+- `duplicate_assignment_check`: users who were assigned to more than one arm
+- `orphan_event_check`: events from users who were never assigned
+- `duplicate_event_check`: the same event recorded more than once
 - `peeking_check`: flags more than one uncorrected look, based on the number of looks you report
 - `pooled_dispersion_check` and `imbalance_count_check`: look for assignment problems across sets of 20 experiments
 - `count_dispersion_test`: the same idea for a batch of two-arm experiments
@@ -67,7 +70,6 @@ Whether the small excess outside the flagged period is real will be tested once,
 
 ## Planned
 
-- Checks for duplicate and missing events
 - Variance reduction with CUPED
 - The full simulation study ([pre-registered plan](docs/ademp.md))
 - The confirmatory Upworthy run

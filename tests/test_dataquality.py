@@ -1,10 +1,11 @@
-"""Tests for duplicate assignment and orphan event data-quality checks."""
+"""Tests for duplicate assignment, orphan event, and duplicate event checks."""
 
 import numpy as np
 import pytest
 
 from experimentguard.dataquality import (
     duplicate_assignment_check,
+    duplicate_event_check,
     orphan_event_check,
 )
 
@@ -206,7 +207,90 @@ def test_orphan_invalid_id_raises_value_error(bad_id):
         orphan_event_check([1, 2], [1, bad_id])
 
 
-# --- input shared by both checks ---------------------------------------------
+# --- duplicate_event_check ---------------------------------------------------
+
+
+def test_duplicate_event_two_distinct_ids_not_flagged():
+    result = duplicate_event_check(["order_101", "order_102"])
+
+    assert result.flagged is False
+    assert result.n_events == 2
+    assert result.n_duplicate_events == 0
+    assert result.n_duplicated_ids == 0
+    assert result.share == 0.0
+    assert result.examples == ()
+
+
+def test_duplicate_event_one_id_three_times_another_once():
+    result = duplicate_event_check(["e1", "e1", "e1", "e2"])
+
+    assert result.flagged is True
+    assert result.n_events == 4
+    assert result.n_duplicate_events == 2
+    assert result.n_duplicated_ids == 1
+    assert result.share == pytest.approx(0.5)
+    assert result.examples == ("e1",)
+
+
+def test_duplicate_event_examples_follow_first_appearance_order():
+    result = duplicate_event_check(["a", "b", "b", "a"])
+
+    assert result.n_duplicated_ids == 2
+    assert result.examples == ("a", "b")
+
+
+def test_duplicate_event_max_share_boundary():
+    # 1 duplicate in 4 events = 0.25 (equal to limit -> not flagged)
+    res_equal = duplicate_event_check(["a", "a", "b", "c"], max_share=0.25)
+    assert res_equal.share == pytest.approx(0.25)
+    assert res_equal.flagged is False
+
+    # 2 duplicates in 4 events = 0.50 (above limit -> flagged)
+    res_above = duplicate_event_check(["a", "a", "b", "b"], max_share=0.25)
+    assert res_above.share == pytest.approx(0.5)
+    assert res_above.flagged is True
+
+
+def test_duplicate_event_caps_examples_at_five_in_order_of_first_appearance():
+    event_ids = [f"e{i}" for i in range(8, 0, -1) for _ in range(2)]
+
+    result = duplicate_event_check(event_ids)
+
+    assert result.n_duplicated_ids == 8
+    assert result.examples == ("e8", "e7", "e6", "e5", "e4")
+
+
+def test_duplicate_event_empty_is_not_flagged():
+    result = duplicate_event_check([])
+
+    assert result.flagged is False
+    assert result.n_events == 0
+    assert result.n_duplicate_events == 0
+    assert result.n_duplicated_ids == 0
+    assert result.share == 0.0
+    assert result.examples == ()
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_duplicate_event_blank_id_raises_value_error(blank):
+    with pytest.raises(ValueError, match="blank"):
+        duplicate_event_check(["e1", blank])
+
+
+def test_duplicate_event_mixed_types_and_single_text_raise_value_error():
+    with pytest.raises(ValueError, match="mix"):
+        duplicate_event_check(["e1", 2])
+    with pytest.raises(ValueError, match="list of ids"):
+        duplicate_event_check("e1e1")
+
+
+@pytest.mark.parametrize("bad_max_share", [-0.1, 1.0, False])
+def test_duplicate_event_invalid_max_share_raises_value_error(bad_max_share):
+    with pytest.raises(ValueError, match="max_share"):
+        duplicate_event_check(["e1", "e1"], max_share=bad_max_share)
+
+
+# --- input shared by all checks ----------------------------------------------
 
 
 @pytest.mark.parametrize("blank", ["", "  "])
@@ -228,9 +312,11 @@ def test_generators_work():
         (user for user in ["u1", "u1"]), (arm for arm in ["A", "B"])
     )
     orphans = orphan_event_check((u for u in ["u1"]), (u for u in ["u1", "u9"]))
+    dup_events = duplicate_event_check(e for e in ["e1", "e1"])
 
     assert duplicates.examples == ("u1",)
     assert orphans.examples == ("u9",)
+    assert dup_events.examples == ("e1",)
 
 
 def test_examples_are_plain_python_values():

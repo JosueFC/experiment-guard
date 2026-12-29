@@ -1,7 +1,8 @@
-"""Data-quality checks: duplicate assignments and orphan events."""
+"""Data-quality checks: duplicate assignments, orphan events, and duplicate events."""
 
 import math
 import numbers
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -32,6 +33,18 @@ class OrphanEventResult:
     n_orphan_users: int
     share: float
     examples: tuple[Id, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DuplicateEventResult:
+    """Summary of repeated event ids."""
+
+    flagged: bool
+    n_events: int
+    n_duplicate_events: int  # extra rows: an id seen 3 times counts as 2
+    n_duplicated_ids: int  # different ids that repeat
+    share: float  # n_duplicate_events / n_events
+    examples: tuple[Id, ...]  # up to 5 ids, in order of first appearance
 
 
 def _validate_max_share(max_share: float) -> float:
@@ -175,4 +188,36 @@ def orphan_event_check(
         n_orphan_users=len(orphan_users),
         share=share,
         examples=tuple(list(orphan_users)[:MAX_EXAMPLES]),
+    )
+
+
+def duplicate_event_check(
+    event_ids: Iterable[Id],
+    *,
+    max_share: float = 0.0,
+) -> DuplicateEventResult:
+    """Find repeated event ids (for example, double-logged conversions).
+
+    Pass one kind of event at a time: if a page view and a purchase share an id,
+    they will be reported as a duplicate.
+
+    Args:
+        event_ids: One id per event, all text or all whole numbers.
+        max_share: Largest acceptable share of duplicate event rows. The check
+            flags a share above it, so the default flags a single duplicate.
+    """
+    limit = _validate_max_share(max_share)
+    ids, _ = _clean_ids(event_ids, name="event_ids")
+    counts = Counter(ids)
+    repeated = [event_id for event_id, count in counts.items() if count > 1]
+    n_events = len(ids)
+    n_duplicate_events = n_events - len(counts)
+    share = n_duplicate_events / n_events if n_events else 0.0
+    return DuplicateEventResult(
+        flagged=share > limit,
+        n_events=n_events,
+        n_duplicate_events=n_duplicate_events,
+        n_duplicated_ids=len(repeated),
+        share=share,
+        examples=tuple(repeated[:MAX_EXAMPLES]),
     )
