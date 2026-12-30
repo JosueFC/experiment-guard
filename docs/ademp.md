@@ -2,15 +2,16 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28 and 2026-12-29; see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28 and 2026-12-29 (twice); see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
 [Amendment 4](#amendment-4--2026-12-26),
 [Amendment 5](#amendment-5--2026-12-26),
 [Amendment 6](#amendment-6--2026-12-27),
-[Amendment 7](#amendment-7--2026-12-28) and
-[Amendment 8](#amendment-8--2026-12-29).** The original text below is
+[Amendment 7](#amendment-7--2026-12-28),
+[Amendment 8](#amendment-8--2026-12-29) and
+[Amendment 9](#amendment-9--2026-12-29).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -79,12 +80,15 @@ and missing events checks. They need a different data-generating mechanism
 their own ADEMP plan, added as an amendment or a separate document before their
 simulation code is written.
 
-> **Amended (Amendment 8):** the simulator may create a log of conversions with
-> planted duplicates, for tests and the demo only. No rates are reported from it.
-
 > **Amended (Amendment 1, change 10):** the second ADEMP plan also covers
 > Welch's t-test, the bootstrap, relative lift, CUPED, regression adjustment
 > and the misspecification scenarios.
+
+> **Amended (Amendment 8):** the simulator may create a log of conversions with
+> planted duplicates, for tests and the demo only. No rates are reported from it.
+
+> **Amended (Amendment 9):** the second plan is [ademp2.md](ademp2.md). It does
+> not cover the multiple testing check or the duplicate and missing events checks.
 
 ## Data-generating mechanisms
 
@@ -994,3 +998,38 @@ events exist and have unit tests.
    allocation error λ exactly as defined in Amendment 1, change 1: the number of lost
    treatment users is Binomial(N_T, λ), drawn only from non-converters. If there are
    fewer non-converters than that, all of them are lost.
+
+### Amendment 9 — 2026-12-29
+
+**Reason.** The second ADEMP plan, [ademp2.md](ademp2.md), is now written. It departs in
+two ways from what this plan said about it. This amendment also records results that no
+earlier amendment listed. It is made before any pilot or main simulation runs.
+
+**Results and information known before this amendment.**
+
+- **Peeking (Day 17, `docs/peeking.md`).** With a 10% conversion rate and 20,000 users
+  per arm, the false-positive rate was 5.09%, 14.04%, 19.32% and 24.83% for 1, 5, 10 and
+  20 looks. The peeking block of this study also uses 5 and 20 looks, with other sample
+  sizes and rates. Those levels were fixed on 2026-12-15 and do not change.
+- **Unit tests of the simulator.** They check, for single clean settings, that A/A tests
+  reject about 5% of the time and that power is close to the formula. One test checks
+  that a single experiment with 5% of treatment users lost is flagged by the SRM check.
+- **Results for the methods in the second plan** are listed in that plan.
+
+**Changes.**
+
+1. **Realistic effects (amends Amendment 1, change 10).** The second plan uses fixed
+   effects in its 26 scenarios, because the Upworthy empirical-Bayes step comes after
+   most of its runs. One later relative-lift scenario uses effects from that step.
+2. **Checks without a simulation plan (amends "Out of scope for this study").** This plan
+   said that the multiple testing check and the duplicate and missing events checks
+   would get their own ADEMP plan. They do not get a simulation study. The multiple testing rule was fixed in
+   the DEVLOG before the analysis and checked on shuffled Upworthy clicks
+   (`docs/multiple_testing.md`). What this plan called the duplicate and missing events
+   checks became `duplicate_assignment_check`, `orphan_event_check` and
+   `duplicate_event_check`. An orphan event is one without an assignment. The library
+   has no check for events that were never logged, because finding them needs a second
+   source of data. These checks follow exact rules, so
+   they have unit tests and no rates (Amendment 8, change 3).
+
+The 270 scenarios and the count-only block of this study do not change.

@@ -1,3 +1,5 @@
+> Note added 2026-12-29: this audit was carried out by Claude. The text below is unchanged.
+
 # ExperimentGuard audit
 
 Dec 26, 2026 · @Josue
