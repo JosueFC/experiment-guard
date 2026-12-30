@@ -1,9 +1,9 @@
 # Second simulation study plan (ADEMP): estimation methods and broken assumptions
 
-**Status:** draft, written on 2026-12-29. The sections on methods, performance
-measures, replications, the pass rule and seeds are still to be written. No
-simulation code for this study may be written, and none of its scenarios may be
-run, until the complete plan is on `main`.
+**Status:** complete, 2026-12-29. Written before any simulation code for this study
+exists and before any of its scenarios has been run. The aims, scenarios and predictions
+were first committed as a draft earlier the same day. No part of the study may be run
+before this version is on `main`.
 
 The [first plan](ademp.md) covers the validity checks and the standard analysis of
 a conversion rate. This plan covers the methods it left out (Amendment 1, change
@@ -207,6 +207,159 @@ so they are not used for revenue.
 | E | (1) Average absolute effect over the 14 days; (2) lasting absolute effect | from the table; 0 or 0.5 points |
 | F | Difference in conversion rate, within each segment and overall | 0 |
 
+## Methods
+
+All methods in a scenario are applied to the same simulated data. Every test is
+two-sided at α = 0.05 and every interval is 95%.
+
+| Method | Definition | Blocks |
+|---|---|---|
+| Katz and delta intervals | `proportion_lift` with `method="katz"` and `method="delta"` | A |
+| Welch's t-test | `welch_ttest`, with one row per user unless stated | B, C, D |
+| Welch, one row per session | `welch_ttest` on all sessions, as if they were independent | C |
+| Welch, one row per user | `welch_ttest` on each user's mean outcome | C |
+| Bootstrap | `bootstrap_diff_means` with **2,000** resamples; significant when the interval excludes 0 | B |
+| CUPED | Welch on Y − θ̂(X − X̄), where θ̂ = cov(X, Y)/var(X) uses both arms together | D |
+| Regression adjustment | OLS of the outcome on treatment and the covariate, with HC2 standard errors and a t distribution with N − 3 degrees of freedom | D, F |
+| Two-proportion z-test | `two_proportion_ztest`, unpooled | E, F |
+| SRM check | `srm_check` against 50/50 at α = 0.001, on the totals and within each segment | F |
+
+"Unadjusted" means Welch in Block D and the z-test in Block F. In Block F the
+covariate is an indicator for desktop.
+
+**HC2.** Classical OLS assumes that every user has the same variance. In Block F the
+variance is 0.0196 on mobile and 0.0564 on desktop. HC2 does not need that assumption,
+and without a covariate it equals Welch's standard error.
+
+**Bootstrap resamples.** The library's default is 10,000. The study uses 2,000 to save
+time. With B resamples, the percentile interval covers at most
+1 − 2(0.025(B − 1) + 1)/(B + 1), even if everything else is perfect: 94.90% at 2,000 and
+94.98% at 10,000. The loss of 0.10 points is less than half of one Monte Carlo standard
+error. As a check, the first 2,000 tests of scenario 7 are also analysed with 10,000
+resamples, on the same data, and both coverages are reported.
+
+CUPED and regression adjustment are not in the library yet. Their definitions are fixed
+here, before their code is written.
+
+## Performance measures
+
+| Measure | Definition | Monte Carlo standard error (MCSE) |
+|---|---|---|
+| Coverage | Share of tests whose interval contains the true value | √(p(1 − p)/n_sim) |
+| Share significant | Share of tests that reject "no effect"; the type I error when the true effect is 0 | √(p(1 − p)/n_sim) |
+| Undefined intervals | Share of tests with no interval | √(p(1 − p)/n_sim) |
+| Misses below and above | Share of tests whose interval lies entirely below, or above, the true value | √(p(1 − p)/n_sim) |
+| Bias | Mean estimate minus the true value | S/√n_sim |
+| Empirical SE | S, the standard deviation of the estimates | S/√(2(n_sim − 1)) |
+| Variance reduction (Block D) | 1 − R, where R = S²(adjusted)/S²(unadjusted) | 2R√((1 − r²)/(n_sim − 1)) |
+
+In the last row, r is the correlation between the adjusted and unadjusted estimates.
+
+- A test with no interval counts as **not** covering the true value and as not
+  significant.
+- Bias is not reported for Block A, because relative lift is undefined when the control
+  arm has no conversions.
+- In Block B, bias and its MCSE are descriptive. With σ = 2, a few very large buyers can
+  dominate both.
+
+## Number of replications
+
+Every scenario runs **n_sim = 8,000** tests, as in the first plan. The MCSE is 0.24
+points for a coverage of 95% and at most 0.56 points for any share.
+
+Cutting the number of tests would make every result less precise, so the bootstrap's
+cost is reduced through its resamples instead. From Day 8's timing (1.3 seconds for
+10,000 resamples of 10,000 rows), one process needs about 35 minutes for each of the
+four scenarios with 10,000 users, 7 minutes for scenario 11 and 45 minutes for the
+check at 10,000 resamples: about 3.2 hours in total. The other blocks are much cheaper.
+
+A timing pilot may run first, with at most 100 tests per scenario and a different seed.
+Its performance numbers are not looked at.
+
+## Judging the results
+
+The unit is a **check**: one method, in one scenario, against one true value. The same
+scenario can pass against one true value and fail against another. Each check has one of
+three labels, fixed here.
+
+### Expected to pass (29 checks)
+
+| Block | Checks | Count |
+|---|---|---:|
+| A | Katz and delta in scenarios 4 and 6 | 4 |
+| B | Welch and bootstrap in scenario 8 | 2 |
+| C | One row per user in 12–16; one row per session in 13 | 6 |
+| D | Unadjusted, CUPED and regression in 17–19; unadjusted in 20 | 10 |
+| E | The 14-day average in 21–24 | 4 |
+| F | Unadjusted and adjusted in 25; adjusted in 26 | 3 |
+
+In scenario 12 the two analyses are the same, so it counts once.
+
+**Rule.** A check passes if its coverage is within 3.13 × 0.244 points of 95%, that is,
+from **94.24% to 95.76%**. The 3.13 is the normal quantile for 29 checks (Bonferroni, as
+in Amendment 1, change 3 of the first plan). In scenario 8 only the lower limit applies,
+because heavy tails with equal arms can make intervals cautious, which is not a failure.
+
+### Expected to fail (20 checks)
+
+| Block | Checks | Prediction holds if |
+|---|---|---|
+| A | Katz and delta in 1 and 5 | Coverage is below 94.24%, and the share undefined is within 2 points of 15.7% and 12.2% |
+| B | Welch and bootstrap in 7, 10 and 11 | Coverage is below 94.24%, and more than half of the misses are below (95% Clopper–Pearson lower limit above 50%) |
+| C | One row per session in 14–16 | Coverage is below 94.24%, and the share significant is within 2 points of 7.4%, 18.6% and 28.8% |
+| D | CUPED and regression in 20 | The bias is within 5% of −0.099 and −0.100, and the share significant is within 2 points of 72% and 73% |
+| E | The lasting effect in 21–24 | The bias is within 5% of +0.484 points (21, 22) and +0.945 points (23, 24), and the share significant is within 2 points of 26.7%, 76.6%, 73.3% and 97.4% |
+| F | Unadjusted in 26 | The share significant is within 2 points of 82.3% |
+
+Two points is wider than 3 MCSE for any share. The extra room is there because the
+predictions are themselves approximations. "Expected to fail" is a prediction, not a
+requirement: if a method does better than predicted, the prediction was wrong, and the
+report says so.
+
+### Measured only (6 checks)
+
+Katz and delta in scenarios 2 and 3, and Welch and the bootstrap in scenario 9. Ten
+expected conversions, or σ = 1 with a 90/10 split, may or may not be enough. No
+prediction is made, and no pass or fail is reported. These checks are planned, so they
+are not called exploratory.
+
+### Other predictions
+
+- **Variance reduction, scenarios 17–19:** within 2 points or 3 MCSE, whichever is
+  larger, of 0%, 25% and 64%, for CUPED and for regression.
+- **No bias:** the bias is within 3.13 MCSE of 0 for the ten Block D checks and the four
+  Block E checks that are expected to pass.
+- **SRM check, scenario 26:** it flags at most 0.25% of tests on the totals, and at least
+  99% within each segment.
+- **Worst cases in Block B:** coverage is lower in scenarios 10 and 11 than in 7.
+
+### Reporting
+
+Every check is reported with its MCSE, whether or not it went as expected. A result that
+does not match is a finding, and is not on its own evidence of a code error. If a bug is
+found after a run, it is fixed, a dated amendment describes it, the affected scenarios
+are run again, and both sets of results are reported.
+
+## Reproducibility and seeds
+
+- The master seed is **20261230**. It is not used in tests.
+- `numpy.random.SeedSequence(20261230).spawn(27)`, created fresh in every run, gives one
+  child per scenario. Scenario k uses child k − 1.
+- Each child is split with `.spawn(3)`: the first stream generates the data, the second
+  is for the bootstrap with 2,000 resamples, and the third is for the check with 10,000.
+  All use the PCG64 generator.
+- Tests of the simulation code use other seeds. They may check the generators, and any
+  method in a clean scenario. No scenario with a check labelled "expected to fail" or
+  "measured only" is run before its main run, except in the timing pilot.
+- The blocks may run at different times, because CUPED and regression adjustment are
+  written later. Each block runs once, after its code is tested and merged.
+- The study stores the estimate, standard error, interval and decision for every test,
+  and records the git commit, the Python, NumPy and SciPy versions, the master seed and
+  the scenario number.
+
+Any change to this plan after it is merged is a dated amendment, which states the reason
+and which results had been seen.
+
 ## Not covered
 
 - **Multiple testing.** Its rule was fixed in the DEVLOG before the analysis and
@@ -214,13 +367,3 @@ so they are not used for revenue.
 - **Duplicate and orphan records.** These checks follow exact rules and have unit
   tests (first plan, Amendment 8).
 - **Several failures at once.** Each block breaks one assumption.
-
-## Still to be written
-
-- Methods: the exact version of each method, including the standard errors used with
-  regression adjustment and the number of bootstrap resamples.
-- Performance measures and their Monte Carlo standard errors.
-- Number of replications for each block, and the compute budget.
-- The pass rule for scenarios where a method should work, and how predictions are
-  compared with results.
-- The master seed and how it is split between scenarios.
