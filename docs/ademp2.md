@@ -2,8 +2,9 @@
 
 **Status:** complete, 2026-12-29. Written before any simulation code for this study
 exists and before any of its scenarios has been run. The aims, scenarios and predictions
-were first committed as a draft earlier the same day. No part of the study may be run
-before this version is on `main`.
+were first committed as a draft earlier the same day, and revised after three reviews by AI
+models that used formulas only. No part of the study may be run before this version is on
+`main`.
 
 The [first plan](ademp.md) covers the validity checks and the standard analysis of
 a conversion rate. This plan covers the methods it left out (Amendment 1, change
@@ -25,7 +26,7 @@ was written. They are disclosed here and are not results of this study.
   users and standard deviations of 10 and 30. Student's test is not in this study.
 
 The predictions below come from formulas. No simulation was run to choose the
-scenarios.
+scenarios, but Block A was designed knowing the Day 7 result.
 
 ## Aims
 
@@ -56,7 +57,17 @@ one respect, so that a difference between them has one explanation. All values a
 
 As in the first plan, each user is assigned at random and independently, so arm sizes
 vary around the numbers given. The probability of treatment is 0.5 unless a block
-says otherwise.
+says otherwise. "1,000 users per arm" therefore means 2,000 users in total, and about
+1,000 in each arm.
+
+The predictions are of three kinds:
+
+- **Exact**, from the design alone: the share of undefined intervals in Block A, the
+  equal split of misses in scenario 8, and zero bias where it is predicted.
+- **Approximate**, from large-sample formulas: the type I errors in Block C, the
+  variance reductions, the bias in scenario 20, and every share significant.
+- **Expected**, from general reasoning with no formula: the coverage in Block B and which
+  side its intervals miss on.
 
 ### Block A: relative lift (scenarios 1–6)
 
@@ -73,12 +84,13 @@ treatment.
 | 6 | 10% | 2,000 | 200 | +25% |
 
 Scenarios 2 and 3 have the same expected number of conversions from different rates
-and sample sizes. If their coverage matches, the number of conversions is what
-matters.
+and sample sizes. Similar coverage would support the expected number of conversions as a
+useful guide. It would not prove that nothing else matters.
 
-**Prediction.** The interval is undefined when either arm has no conversions. That
+**Prediction.** `proportion_lift` returns no interval, for either method, when either arm
+has no conversions, and a missing interval counts as not covering the true value. That
 happens in 15.7% of tests in scenario 1 and 12.2% in scenario 5, so coverage cannot
-exceed 84.3% and 87.8% there, for either method.
+exceed 84.3% and 87.8% there.
 
 ### Block B: heavy-tailed revenue (scenarios 7–11)
 
@@ -95,22 +107,30 @@ true difference is 0. In the 90/10 split, treatment is the small arm.
 | 11 | 1.5 | 90/10 | 2,000 | 10 |
 
 A lognormal's skewness is (e^(σ²) + 2)√(e^(σ²) − 1): about 6, 33 and 414 at σ = 1, 1.5
-and 2. Including the 95% of users with no revenue raises it to about 20, 131 and
+and 2. Including the 95% of users with no revenue raises it to about 20, 132 and
 1,807.
 
-**Prediction.** With a 50/50 split, the skew of the two means cancels, so the misses
-in scenario 8 fall equally on both sides and its type I error is not above 5%. With a
-90/10 split, the small arm dominates. When that arm has no very large buyer, its mean
-and its standard error are both too small, so most intervals that miss lie **below**
-the true difference. Coverage is worst in scenarios 10 and 11.
+**Prediction.** With a 50/50 split, the two arms are interchangeable, so the misses in
+scenario 8 fall equally on both sides. That does not say how many misses there are. The
+type I error is **expected** to be 5% or lower there, but no formula used here shows it.
+This is the least certain of the checks labelled "expected to pass". Equal arms cancel
+the skew but not the heavy tails: with 5,000 users, the mean of one arm still has an
+excess kurtosis of about 33. The bootstrap in particular could fall below the limit.
+
+With a 90/10 split, the small arm dominates. When that arm has no very large buyer, its
+mean and its standard error are both too small, so in scenarios 7, 10 and 11 most
+intervals that miss are expected to lie **below** the true difference. Coverage is
+expected to be worst in scenarios 10 and 11.
 
 ### Block C: repeated sessions (scenarios 12–16)
 
 There are 1,000 users per arm. The outcome of session j of user i is uᵢ + eᵢⱼ, where
 both parts are normal with mean 0, var(uᵢ) = ICC and var(eᵢⱼ) = 1 − ICC. ICC is the
-correlation between two sessions of the same user. The arms are identical, so the
-true difference is 0, and treatment does not change the number of sessions. Outcomes
-are normal so that this block does not mix correlation with heavy tails.
+correlation between two sessions of the same user. The arms are identical, so the true
+difference is 0. The uᵢ, the eᵢⱼ, the number of sessions and the assignment are all
+independent of each other, so a user's number of sessions says nothing about their
+outcomes, and treatment does not change it. Outcomes are normal so that this block
+does not mix correlation with heavy tails.
 
 | Scenario | Sessions per user | ICC | Variance inflation | Predicted type I error |
 |---:|---|---:|---:|---:|
@@ -126,7 +146,9 @@ m = 1, 2, ….
 **Prediction.** The variance inflation is 1 + (m* − 1) × ICC, where
 m* = E[m²]/E[m]. This equals m when every user has m sessions, and 9 in scenario 16.
 The predicted type I error is 2(1 − Φ(1.96/√inflation)). An analysis with one row per
-user should stay at 5% throughout.
+user should stay at 5% throughout. It estimates the difference in the mean of users'
+means, which differs from the mean per session when users have different numbers of
+sessions, as in scenario 16. Here both true values are 0, so the two can be compared.
 
 ### Block D: CUPED and regression adjustment (scenarios 17–20)
 
@@ -143,26 +165,28 @@ treated users, as if the covariate had been measured after the treatment changed
 | 20 | 0.5 | changed by treatment | 25% | about −0.10 |
 
 **Prediction.** The variance falls by ρ² (Deng, Xu, Kohavi and Walker, 2013). In
-scenario 20 the bias is about −ρ × 0.2, and about 73% of A/A tests should be
-significant.
+scenario 20 the bias depends on how the coefficient is estimated. Regression includes
+treatment, so its coefficient is ρ and its bias is −0.5 × 0.2 = −0.100. CUPED estimates
+one coefficient from both arms together, ρ/(1 + 0.2² × 0.25) = 0.495, so its bias is
+−0.099. About 73% (regression) and 72% (CUPED) of these A/A tests should be significant.
 
 ### Block E: novelty (scenarios 21–24)
 
-The test lasts 14 days. In each arm, 1,000 new users arrive each day (14,000 in
-total), and each user is counted once, on the day of arrival. Control users convert
-at 10%. On day d = 0, …, 13, the relative effect is L + 0.20 × 2^(−d/h), where L is
-the lasting effect, 0.20 is the **extra** effect at launch and h is its half-life in
-days.
+The test lasts 14 days. Each day, 2,000 new users arrive and are assigned at random,
+so each arm gets about 1,000 a day and 14,000 in total. Each user is counted once, on
+the day of arrival. Control users convert at 10%. On day d = 0, …, 13, the relative
+effect is L + 0.20 × 2^(−d/h), where L is the lasting effect, 0.20 is the **extra**
+effect at launch and h is its half-life in days.
 
-| Scenario | Half-life h | Lasting effect L | True 14-day average | Predicted bias against the lasting effect | Predicted share significant |
-|---:|---:|---:|---:|---:|---:|
-| 21 | 2 days | 0% | +4.8% | +0.48 points | 27% |
-| 22 | 2 days | +5% | +9.8% | +0.48 points | 77% |
-| 23 | 5 days | 0% | +9.5% | +0.95 points | 73% |
-| 24 | 5 days | +5% | +14.5% | +0.95 points | 97% |
+| Scenario | Half-life h | Lasting effect L | 14-day average (relative) | 14-day average (absolute) | Lasting effect (absolute) | Predicted bias against the lasting effect | Predicted share significant |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 21 | 2 days | 0% | +4.8% | +0.484 points | 0 | +0.484 points | 26.7% |
+| 22 | 2 days | +5% | +9.8% | +0.984 points | +0.5 points | +0.484 points | 76.6% |
+| 23 | 5 days | 0% | +9.5% | +0.945 points | 0 | +0.945 points | 73.3% |
+| 24 | 5 days | +5% | +14.5% | +1.445 points | +0.5 points | +0.945 points | 97.4% |
 
-L, the launch effect and the 14-day average are relative to the 10% control rate. The
-bias is in percentage points of conversion.
+Relative effects are relative to the 10% control rate. Absolute effects are in percentage
+points of conversion, and they are the true values that the estimates are compared with.
 
 **Prediction.** The estimate is unbiased for the 14-day average. The method is not
 wrong; it answers a different question from the one a launch decision needs. In
@@ -176,7 +200,8 @@ novelty depends on how long each user has seen the change.
 
 There are 10,000 mobile users, who convert at 2%, and 10,000 desktop users, who
 convert at 6%. The rates are the same in both arms, so the true effect is 0 in each
-segment and overall.
+segment and overall. The intended split is 50/50 overall and within each segment. The
+40% and 60% in scenario 26 are a fault in the assignment, not a planned allocation.
 
 | Scenario | Probability of treatment, mobile | Probability of treatment, desktop | Predicted difference | Predicted share significant |
 |---:|---:|---:|---:|---:|
@@ -184,8 +209,9 @@ segment and overall.
 | 26 | 40% | 60% | +0.8 points (about +22%) | 82% |
 
 **Prediction.** In scenario 26 the arms have equal expected sizes, so `srm_check` on
-the totals flags no more than about 0.1% of tests. Run within each segment, it flags
-almost all of them. Adjusting for segment brings the share significant back to 5%.
+the totals flags no more than about 0.1% of tests. Run within each segment, against
+the same intended 50/50, it flags almost all of them. Adjusting for segment brings the
+share significant back to 5%.
 
 ### Later scenario: realistic effects (scenario 27)
 
@@ -194,7 +220,8 @@ Upworthy empirical-Bayes step. That step comes after the other runs, so scenario
 1–26 use fixed effects. One more relative-lift scenario draws its effects from the
 estimated Upworthy distribution. Its settings are fixed in a dated amendment after
 that step and before the scenario is run. The Upworthy effects are for click rates,
-so they are not used for revenue.
+so they are not used for revenue. Scenario 27 adds to the study and changes nothing in
+scenarios 1–26 or in how they are judged.
 
 ## Estimands
 
@@ -204,13 +231,15 @@ so they are not used for revenue.
 | B | Difference in mean revenue per user | 0 |
 | C | Difference in mean outcome per session | 0 |
 | D | Difference in mean outcome per user | 0 |
-| E | (1) Average absolute effect over the 14 days; (2) lasting absolute effect | from the table; 0 or 0.5 points |
+| E | (1) Average absolute effect over the 14 days; (2) lasting absolute effect | from the Block E table |
 | F | Difference in conversion rate, within each segment and overall | 0 |
 
 ## Methods
 
-All methods in a scenario are applied to the same simulated data. Every test is
-two-sided at α = 0.05 and every interval is 95%.
+All methods in a scenario are applied to the same simulated data. Every test of an effect
+is two-sided at α = 0.05 and every interval is 95%. The SRM check uses α = 0.001. The
+study code writes out the options that matter (α, method, pooling, number of resamples)
+instead of relying on the library's defaults.
 
 | Method | Definition | Blocks |
 |---|---|---|
@@ -218,11 +247,15 @@ two-sided at α = 0.05 and every interval is 95%.
 | Welch's t-test | `welch_ttest`, with one row per user unless stated | B, C, D |
 | Welch, one row per session | `welch_ttest` on all sessions, as if they were independent | C |
 | Welch, one row per user | `welch_ttest` on each user's mean outcome | C |
-| Bootstrap | `bootstrap_diff_means` with **2,000** resamples; significant when the interval excludes 0 | B |
+| Bootstrap | `bootstrap_diff_means`: percentile interval, users resampled within each arm, **2,000** resamples; significant when the interval excludes 0 | B |
 | CUPED | Welch on Y − θ̂(X − X̄), where θ̂ = cov(X, Y)/var(X) uses both arms together | D |
 | Regression adjustment | OLS of the outcome on treatment and the covariate, with HC2 standard errors and a t distribution with N − 3 degrees of freedom | D, F |
 | Two-proportion z-test | `two_proportion_ztest`, unpooled | E, F |
 | SRM check | `srm_check` against 50/50 at α = 0.001, on the totals and within each segment | F |
+
+**Deciding significance.** Katz, delta and the bootstrap reject "no effect" when their own
+interval exists and excludes 0. Welch, regression and the z-test reject when their
+p-value is below 0.05.
 
 "Unadjusted" means Welch in Block D and the z-test in Block F. In Block F the
 covariate is an indicator for desktop.
@@ -232,11 +265,12 @@ variance is 0.0196 on mobile and 0.0564 on desktop. HC2 does not need that assum
 and without a covariate it equals Welch's standard error.
 
 **Bootstrap resamples.** The library's default is 10,000. The study uses 2,000 to save
-time. With B resamples, the percentile interval covers at most
-1 − 2(0.025(B − 1) + 1)/(B + 1), even if everything else is perfect: 94.90% at 2,000 and
+time. With B resamples, the percentile interval covers about
+1 − 2(0.025(B − 1) + 1)/(B + 1) when everything else is exact: 94.90% at 2,000 and
 94.98% at 10,000. The loss of 0.10 points is less than half of one Monte Carlo standard
 error. As a check, the first 2,000 tests of scenario 7 are also analysed with 10,000
-resamples, on the same data, and both coverages are reported.
+resamples, on the same data. Both coverages are reported. This comparison is descriptive
+and has no pass rule.
 
 CUPED and regression adjustment are not in the library yet. Their definitions are fixed
 here, before their code is written.
@@ -250,17 +284,22 @@ here, before their code is written.
 | Undefined intervals | Share of tests with no interval | √(p(1 − p)/n_sim) |
 | Misses below and above | Share of tests whose interval lies entirely below, or above, the true value | √(p(1 − p)/n_sim) |
 | Bias | Mean estimate minus the true value | S/√n_sim |
-| Empirical SE | S, the standard deviation of the estimates | S/√(2(n_sim − 1)) |
+| Empirical SE | S, the sample standard deviation of the estimates (dividing by n_sim − 1) | S/√(2(n_sim − 1)), not used in Block B |
 | Variance reduction (Block D) | 1 − R, where R = S²(adjusted)/S²(unadjusted) | 2R√((1 − r²)/(n_sim − 1)) |
 
-In the last row, r is the correlation between the adjusted and unadjusted estimates.
+In the last row, r is the correlation between the adjusted and unadjusted estimates. R and
+r are the values observed in the run.
 
 - A test with no interval counts as **not** covering the true value and as not
   significant.
-- Bias is not reported for Block A, because relative lift is undefined when the control
-  arm has no conversions.
-- In Block B, bias and its MCSE are descriptive. With σ = 2, a few very large buyers can
-  dominate both.
+- Every test has exactly one of four outcomes: covered, missed below, missed above or
+  undefined. The four counts must add up to n_sim.
+- Bias and empirical SE are not reported for Block A, because relative lift is undefined
+  when the control arm has no conversions.
+- In Block B, bias and empirical SE are descriptive. The MCSE of the empirical SE assumes
+  estimates that are close to normal, and heavy tails break that: from the fourth moment,
+  the relative MCSE is about 6% in scenario 7 instead of 0.8%, and more than 200% in
+  scenario 10. The empirical SE is therefore reported there without an MCSE.
 
 ## Number of replications
 
@@ -273,7 +312,7 @@ cost is reduced through its resamples instead. From Day 8's timing (1.3 seconds 
 four scenarios with 10,000 users, 7 minutes for scenario 11 and 45 minutes for the
 check at 10,000 resamples: about 3.2 hours in total. The other blocks are much cheaper.
 
-A timing pilot may run first, with at most 100 tests per scenario and a different seed.
+A timing pilot may run first, with at most 100 tests per scenario and the seed 20261231.
 Its performance numbers are not looked at.
 
 ## Judging the results
@@ -295,21 +334,35 @@ three labels, fixed here.
 
 In scenario 12 the two analyses are the same, so it counts once.
 
-**Rule.** A check passes if its coverage is within 3.13 × 0.244 points of 95%, that is,
-from **94.24% to 95.76%**. The 3.13 is the normal quantile for 29 checks (Bonferroni, as
-in Amendment 1, change 3 of the first plan). In scenario 8 only the lower limit applies,
-because heavy tails with equal arms can make intervals cautious, which is not a failure.
+**Rule.** A check passes if **7,539 to 7,661** of its 8,000 intervals cover the true value.
+That is every count within 3.134 × 0.2437 points of 95%, or about 94.24% to 95.76%. The
+3.134 is the normal quantile for 29 checks (Bonferroni, as in Amendment 1, change 3 of the
+first plan). The counts decide, not the rounded percentages. In scenario 8 only the lower
+limit applies, because heavy tails with equal arms can make intervals cautious, which is
+not a failure.
 
 ### Expected to fail (20 checks)
 
+In this table, **low coverage** means that at most 7,538 of the 8,000 intervals cover the
+true value. All the conditions in a row must hold.
+
 | Block | Checks | Prediction holds if |
 |---|---|---|
-| A | Katz and delta in 1 and 5 | Coverage is below 94.24%, and the share undefined is within 2 points of 15.7% and 12.2% |
-| B | Welch and bootstrap in 7, 10 and 11 | Coverage is below 94.24%, and more than half of the misses are below (95% Clopper–Pearson lower limit above 50%) |
-| C | One row per session in 14–16 | Coverage is below 94.24%, and the share significant is within 2 points of 7.4%, 18.6% and 28.8% |
-| D | CUPED and regression in 20 | The bias is within 5% of −0.099 and −0.100, and the share significant is within 2 points of 72% and 73% |
-| E | The lasting effect in 21–24 | The bias is within 5% of +0.484 points (21, 22) and +0.945 points (23, 24), and the share significant is within 2 points of 26.7%, 76.6%, 73.3% and 97.4% |
-| F | Unadjusted in 26 | The share significant is within 2 points of 82.3% |
+| A | Katz and delta in 1 and 5 | Low coverage, and the share undefined is within 2 points of 15.7% and 12.2% |
+| B | Welch and bootstrap in 7, 10 and 11 | Low coverage, and more than half of the misses are below |
+| C | One row per session in 14–16 | Low coverage, and the share significant is within 2 points of 7.4%, 18.6% and 28.8% |
+| D | CUPED and regression in 20 | Low coverage, the bias is within 5% of −0.099 and −0.100, and the share significant is within 2 points of 72% and 73% |
+| E | The lasting effect in 21–24 | Low coverage, the bias is within 5% of +0.484 points (21, 22) and +0.945 points (23, 24), and the share significant is within 2 points of 26.7%, 76.6%, 73.3% and 97.4% |
+| F | Unadjusted in 26 | Low coverage, and the share significant is within 2 points of 82.3% |
+
+- **More than half of the misses are below** when the lower limit of the two-sided 95%
+  Clopper–Pearson interval for below/(below + above) is above 50%. Undefined intervals are
+  left out of this share.
+- **A bias is within 5%** of a predicted value b when it differs from b by at most
+  0.05 × |b|.
+- **Block E.** The predicted coverage of the lasting effect is 73%, 74%, 27% and 28% in
+  scenarios 21 to 24. In 22 and 24 the lasting effect is real, so a significant result
+  there is not a mistake. What fails is the estimate of its size.
 
 Two points is wider than 3 MCSE for any share. The extra room is there because the
 predictions are themselves approximations. "Expected to fail" is a prediction, not a
@@ -325,13 +378,17 @@ are not called exploratory.
 
 ### Other predictions
 
+These are reported on their own. They do not change the verdict of any of the 55 checks.
+
 - **Variance reduction, scenarios 17–19:** within 2 points or 3 MCSE, whichever is
   larger, of 0%, 25% and 64%, for CUPED and for regression.
-- **No bias:** the bias is within 3.13 MCSE of 0 for the ten Block D checks and the four
-  Block E checks that are expected to pass.
+- **No bias:** the bias is within 3.134 MCSE of 0 for the ten Block D checks and the four
+  Block E checks that are expected to pass. The limit is the same 3.134 as for coverage,
+  to keep one rule, although 14 checks alone would need only 2.91.
 - **SRM check, scenario 26:** it flags at most 0.25% of tests on the totals, and at least
   99% within each segment.
-- **Worst cases in Block B:** coverage is lower in scenarios 10 and 11 than in 7.
+- **Worst cases in Block B:** coverage is lower in scenarios 10 and 11 than in 7, for Welch
+  and for the bootstrap separately.
 
 ### Reporting
 
@@ -342,15 +399,17 @@ are run again, and both sets of results are reported.
 
 ## Reproducibility and seeds
 
-- The master seed is **20261230**. It is not used in tests.
+- The master seed is **20261230**. Neither it nor the pilot seed, 20261231, is used in
+  tests.
 - `numpy.random.SeedSequence(20261230).spawn(27)`, created fresh in every run, gives one
   child per scenario. Scenario k uses child k − 1.
 - Each child is split with `.spawn(3)`: the first stream generates the data, the second
   is for the bootstrap with 2,000 resamples, and the third is for the check with 10,000.
   All use the PCG64 generator.
-- Tests of the simulation code use other seeds. They may check the generators, and any
-  method in a clean scenario. No scenario with a check labelled "expected to fail" or
-  "measured only" is run before its main run, except in the timing pilot.
+- Tests of the simulation code use other seeds. They may check the data generators with
+  any settings. They may measure how a method performs (coverage, share significant or
+  bias) only with settings that are not those of any scenario here. No scenario's
+  performance is measured before its main run.
 - The blocks may run at different times, because CUPED and regression adjustment are
   written later. Each block runs once, after its code is tested and merged.
 - The study stores the estimate, standard error, interval and decision for every test,
@@ -365,5 +424,5 @@ and which results had been seen.
 - **Multiple testing.** Its rule was fixed in the DEVLOG before the analysis and
   checked on shuffled Upworthy clicks; see [the report](multiple_testing.md).
 - **Duplicate and orphan records.** These checks follow exact rules and have unit
-  tests (first plan, Amendment 8).
+  tests (first plan, Amendments 8 and 9).
 - **Several failures at once.** Each block breaks one assumption.

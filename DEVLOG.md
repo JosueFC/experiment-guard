@@ -1243,6 +1243,11 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Amendment 9 in the first plan. It also lists the Day 17 peeking results, which no
   amendment had recorded.
 - A note in the Audit 1 file saying that Claude did the audit.
+- Three reviews by AI models in other chats, using formulas only. All confirmed the
+  predictions. Fixed after them: which predictions are exact, approximate or only
+  expected; independence of session counts; daily arrivals in the novelty block; the
+  intended split in the segments block; what tests may run before the study; the pass rule
+  as whole counts; and low coverage as a condition for every expected failure.
 
 **Decisions**
 - The bootstrap uses 2,000 resamples instead of 10,000, and scenario 7 is checked with
@@ -1253,6 +1258,10 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Regression adjustment uses HC2 standard errors.
 
 **Learned**
+- Two interchangeable arms make the misses equal on both sides. They do not make the
+  type I error 5%.
+- A rounded limit can change a verdict: 7,539 of 8,000 passes the exact rule and fails
+  "94.24%". Writing the rule as counts leaves no choice.
 - Fewer resamples make a percentile interval slightly too narrow, and more simulated
   tests do not fix that. At 2,000 resamples the loss is about 0.1 points of coverage.
 - One scenario can pass against one true value and fail against another, so the label

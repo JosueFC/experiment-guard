@@ -80,12 +80,12 @@ and missing events checks. They need a different data-generating mechanism
 their own ADEMP plan, added as an amendment or a separate document before their
 simulation code is written.
 
-> **Amended (Amendment 8):** the simulator may create a log of conversions with
-> planted duplicates, for tests and the demo only. No rates are reported from it.
-
 > **Amended (Amendment 1, change 10):** the second ADEMP plan also covers
 > Welch's t-test, the bootstrap, relative lift, CUPED, regression adjustment
 > and the misspecification scenarios.
+
+> **Amended (Amendment 8):** the simulator may create a log of conversions with
+> planted duplicates, for tests and the demo only. No rates are reported from it.
 
 > **Amended (Amendment 9):** the second plan is [ademp2.md](ademp2.md). It does
 > not cover the multiple testing check or the duplicate and missing events checks.
@@ -1023,10 +1023,13 @@ earlier amendment listed. It is made before any pilot or main simulation runs.
    most of its runs. One later relative-lift scenario uses effects from that step.
 2. **Checks without a simulation plan (amends "Out of scope for this study").** This plan
    said that the multiple testing check and the duplicate and missing events checks
-   would get their own ADEMP plan. They do not. The multiple testing rule was fixed in
+   would get their own ADEMP plan. They do not get a simulation study. The multiple testing rule was fixed in
    the DEVLOG before the analysis and checked on shuffled Upworthy clicks
-   (`docs/multiple_testing.md`). The checks for duplicate assignments, orphan events and
-   duplicate events follow exact rules, so they have unit tests and no rates
-   (Amendment 8, change 3).
+   (`docs/multiple_testing.md`). What this plan called the duplicate and missing events
+   checks became `duplicate_assignment_check`, `orphan_event_check` and
+   `duplicate_event_check`. An orphan event is one without an assignment. The library
+   has no check for events that were never logged, because finding them needs a second
+   source of data. These checks follow exact rules, so
+   they have unit tests and no rates (Amendment 8, change 3).
 
 The 270 scenarios and the count-only block of this study do not change.
