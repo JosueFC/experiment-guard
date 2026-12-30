@@ -1,13 +1,23 @@
-"""Grid loader and runner for ExperimentGuard ADEMP Plan 1."""
+"""Grid loader and resumable runner for ExperimentGuard ADEMP Plan 1."""
 
 from __future__ import annotations
 
+import platform
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import duckdb
+import numpy as np
+import scipy
 import yaml
 from scipy.optimize import brentq
 from scipy.stats import norm
+
+from experimentguard.peeking import peeking_check
+from experimentguard.proportions import two_proportion_ztest
+from experimentguard.simulate import simulate_binary_experiment
+from experimentguard.srm import srm_check
 
 GRID_PATH = Path(__file__).resolve().parents[1] / "config" / "grid.yaml"
 ALPHA = 0.05
@@ -49,7 +59,7 @@ def _solve_delta(n_per_arm: int, p0: float, power: float) -> float:
 
 
 def load_grid(path: Path = GRID_PATH) -> list[Scenario]:
-    """Expand config/grid.yaml into 270 frozen Scenario dataclasses.
+    """Expand config/grid.yaml into frozen Scenario dataclasses.
 
     Validates every computed delta (rounded to 5 decimals) against the YAML table.
     """
@@ -113,3 +123,265 @@ def load_grid(path: Path = GRID_PATH) -> list[Scenario]:
                         scenario_id += 1
 
     return scenarios
+
+
+def _init_db(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute(
+        """
+        create table if not exists run_info (
+            master_seed bigint not null,
+            n_reps integer not null,
+            git_commit text not null,
+            python_version text not null,
+            numpy_version text not null,
+            scipy_version text not null
+        )
+        """
+    )
+    con.execute(
+        """
+        create table if not exists scenarios (
+            scenario_id integer primary key,
+            block text not null,
+            n_per_arm integer not null,
+            p0 double not null,
+            effect_key text not null,
+            theta double not null,
+            relative_lift double not null,
+            cluster_size integer not null,
+            treatment_loss double not null,
+            n_looks integer not null,
+            rho double not null
+        )
+        """
+    )
+    con.execute(
+        """
+        create table if not exists replications (
+            scenario_id integer not null,
+            rep integer not null,
+            successes_control integer not null,
+            total_control integer not null,
+            successes_treatment integer not null,
+            total_treatment integer not null,
+            estimate double,
+            standard_error double,
+            ci_lower double,
+            ci_upper double,
+            p_value double,
+            srm_p_value double,
+            srm_flagged boolean not null,
+            peeking_flagged boolean not null,
+            pooled_p_value double,
+            primary key (scenario_id, rep)
+        )
+        """
+    )
+
+
+def _check_or_store_run_info(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    master_seed: int,
+    n_reps: int,
+    git_commit: str,
+) -> None:
+    expected = (
+        master_seed,
+        n_reps,
+        git_commit,
+        platform.python_version(),
+        np.__version__,
+        scipy.__version__,
+    )
+    row = con.execute(
+        """
+        select master_seed, n_reps, git_commit,
+               python_version, numpy_version, scipy_version
+        from run_info
+        """
+    ).fetchone()
+    if row is None:
+        con.execute("insert into run_info values (?, ?, ?, ?, ?, ?)", list(expected))
+        return
+    if row != expected:
+        raise ValueError(
+            f"run_info mismatch: database has {row!r}, expected {expected!r}"
+        )
+
+
+def _insert_replications(
+    con: duckdb.DuckDBPyConnection,
+    rows: list[tuple],
+) -> None:
+    con.executemany(
+        """
+        insert into replications (
+            scenario_id, rep,
+            successes_control, total_control,
+            successes_treatment, total_treatment,
+            estimate, standard_error, ci_lower, ci_upper, p_value,
+            srm_p_value, srm_flagged, peeking_flagged, pooled_p_value
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+
+
+def _insert_scenario(con: duckdb.DuckDBPyConnection, scenario: Scenario) -> None:
+    con.execute(
+        """
+        insert into scenarios (
+            scenario_id, block, n_per_arm, p0, effect_key, theta,
+            relative_lift, cluster_size, treatment_loss, n_looks, rho
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            scenario.scenario_id,
+            scenario.block,
+            scenario.n_per_arm,
+            scenario.p0,
+            scenario.effect_key,
+            scenario.theta,
+            scenario.relative_lift,
+            scenario.cluster_size,
+            scenario.treatment_loss,
+            scenario.n_looks,
+            scenario.rho,
+        ],
+    )
+
+
+def _scenario_settings(s: Scenario) -> tuple:
+    return (
+        s.block,
+        s.n_per_arm,
+        s.p0,
+        s.effect_key,
+        s.theta,
+        s.relative_lift,
+        s.cluster_size,
+        s.treatment_loss,
+        s.n_looks,
+        s.rho,
+    )
+
+
+def run_grid(
+    scenarios: Sequence[Scenario],
+    *,
+    db_path: Path,
+    master_seed: int,
+    n_reps: int,
+    git_commit: str,
+) -> list[int]:
+    """Run all runnable scenarios not yet stored in db_path and return their ids."""
+    # 1. Reject any unrunnable scenario before opening the database.
+    unrunnable = [s.scenario_id for s in scenarios if not s.runnable]
+    if unrunnable:
+        raise ValueError(
+            f"cannot run scenarios with n_looks != 1 or rho != 0: {unrunnable}"
+        )
+
+    ran_ids: list[int] = []
+    with duckdb.connect(str(db_path)) as con:
+        # 2. Create the three tables if missing.
+        _init_db(con)
+        # 3. Write run_info on a new file; otherwise require an exact match.
+        _check_or_store_run_info(
+            con,
+            master_seed=master_seed,
+            n_reps=n_reps,
+            git_commit=git_commit,
+        )
+
+        # 4. Load finished scenarios to check settings and skip completed ones.
+        existing_rows = con.execute(
+            """
+            select scenario_id, block, n_per_arm, p0, effect_key, theta,
+                   relative_lift, cluster_size, treatment_loss, n_looks, rho
+            from scenarios
+            """
+        ).fetchall()
+        done = {row[0]: row[1:] for row in existing_rows}
+
+        # Check every finished scenario before writing anything new.
+        for s in scenarios:
+            stored = done.get(s.scenario_id)
+            if stored is not None and stored != _scenario_settings(s):
+                raise ValueError(
+                    f"scenario {s.scenario_id} settings mismatch against database"
+                )
+
+        for s in scenarios:
+            if s.scenario_id in done:
+                continue
+
+            # 5. Create stream, build all rows, then write atomically.
+            rng = np.random.default_rng(
+                np.random.SeedSequence(master_seed, spawn_key=(s.scenario_id - 1,))
+            )
+            peeking_flagged = bool(peeking_check(s.n_looks).flagged)
+            rep_rows: list[tuple] = []
+
+            for rep in range(1, n_reps + 1):
+                exp = simulate_binary_experiment(
+                    baseline_rate=s.p0,
+                    relative_lift=s.relative_lift,
+                    n_per_arm=s.n_per_arm,
+                    cluster_size=s.cluster_size,
+                    treatment_loss=s.treatment_loss,
+                    seed=rng,
+                )
+                z_res = two_proportion_ztest(
+                    successes_control=exp.successes_control,
+                    total_control=exp.total_control,
+                    successes_treatment=exp.successes_treatment,
+                    total_treatment=exp.total_treatment,
+                )
+                srm_res = srm_check((exp.total_control, exp.total_treatment))
+
+                pooled_p_value: float | None = None
+                if s.block == "core":
+                    pooled_res = two_proportion_ztest(
+                        successes_control=exp.successes_control,
+                        total_control=exp.total_control,
+                        successes_treatment=exp.successes_treatment,
+                        total_treatment=exp.total_treatment,
+                        pooled=True,
+                    )
+                    pooled_p_value = float(pooled_res.p_value)
+
+                rep_rows.append(
+                    (
+                        s.scenario_id,
+                        rep,
+                        exp.successes_control,
+                        exp.total_control,
+                        exp.successes_treatment,
+                        exp.total_treatment,
+                        float(z_res.difference),
+                        float(z_res.se),
+                        float(z_res.ci_lower),
+                        float(z_res.ci_upper),
+                        float(z_res.p_value),
+                        float(srm_res.p_value),
+                        bool(srm_res.flagged),
+                        peeking_flagged,
+                        pooled_p_value,
+                    )
+                )
+
+            con.execute("begin transaction")
+            try:
+                _insert_replications(con, rep_rows)
+                _insert_scenario(con, s)
+                con.execute("commit")
+            except Exception:
+                con.execute("rollback")
+                raise
+
+            done[s.scenario_id] = _scenario_settings(s)
+            ran_ids.append(s.scenario_id)
+
+    return ran_ids

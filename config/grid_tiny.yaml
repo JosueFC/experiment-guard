@@ -1,0 +1,37 @@
+# Tiny simulation grid for resume/idempotency tests.
+# Order inside a block: n (slowest), p0, theta, failure factor (fastest).
+
+n_per_arm: [1000]
+baseline_rates: [0.20]
+effects_keys: ["null", "d80"]
+
+# Full effects table kept as-is; load_grid only looks up the listed cells.
+effects:
+  1000:
+    0.01: {d50: 0.01078, d80: 0.01681}
+    0.05: {d50: 0.02087, d80: 0.03093}
+    0.20: {d50: 0.03616, d80: 0.05231}
+  10000:
+    0.01: {d50: 0.00295, d80: 0.00434}
+    0.05: {d50: 0.00622, d80: 0.00899}
+    0.20: {d50: 0.01120, d80: 0.01608}
+  100000:
+    0.01: {d50: 0.00089, d80: 0.00129}
+    0.05: {d50: 0.00193, d80: 0.00277}
+    0.20: {d50: 0.00352, d80: 0.00504}
+
+blocks:
+  - name: core
+    failure_factor: none
+    defaults: {cluster_size: 1, treatment_loss: 0.0, n_looks: 1, rho: 0.0}
+    levels: [null]
+
+  - name: srm
+    failure_factor: treatment_loss
+    defaults: {cluster_size: 1, n_looks: 1, rho: 0.0}
+    levels: [0.005, 0.01, 0.02]
+
+  - name: correlation
+    failure_factor: rho
+    defaults: {cluster_size: 10, treatment_loss: 0.0, n_looks: 1}
+    levels: [0.0]
