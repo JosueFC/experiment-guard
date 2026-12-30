@@ -99,7 +99,7 @@ def test_swapping_arms_flips_signs_and_swaps_ci():
     assert ba.difference == pytest.approx(-ab.difference, abs=TOL, rel=0)
     assert ba.statistic == pytest.approx(-ab.statistic, abs=TOL, rel=0)
     assert ba.df == pytest.approx(ab.df, abs=TOL, rel=0)
-    assert ba.p_value == pytest.approx(ab.p_value, abs=TOL, rel=0)
+    assert ba.p_value == pytest.approx(ab.p_value, rel=1e-9, abs=0)
     assert ba.ci_lower == pytest.approx(-ab.ci_upper, abs=TOL, rel=0)
     assert ba.ci_upper == pytest.approx(-ab.ci_lower, abs=TOL, rel=0)
 
