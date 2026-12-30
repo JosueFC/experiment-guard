@@ -1208,3 +1208,28 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Update the Scope of Work. It is the last item on the "later PR" list.
 - Write the second ADEMP plan, before the main runs of the first one, so that their
   results cannot influence it.
+
+## Second ADEMP plan, part 1 (2026-12-29)
+
+**Done**
+- First half of `docs/ademp2.md`: aims, scenarios, estimands, predictions and the results
+  already seen. It is a draft and stays on its branch until the plan is complete.
+
+**Decisions**
+- 26 scenarios in six blocks, each changing one thing at a time. My first version crossed
+  every setting and had 58.
+- Realistic effects from Upworthy wait for Day 29, in one extra relative-lift scenario.
+  This needs Amendment 9 in the first plan.
+- Predictions from formulas go in the plan, so the results can be compared with them.
+
+**Learned**
+- A 50/50 A/A test can hide the effect of heavy tails, because the skew of the two means
+  cancels. An unequal split shows it.
+- A split that differs by segment can create a false effect while the totals look
+  balanced, so `srm_check` on the totals does not see it.
+- Rejecting "no effect" during a novelty spike is not a type I error. The test answers a
+  different question.
+
+**Next**
+- Part 2: methods, performance measures, number of replications, pass rule and seeds.
+  Then Amendment 9, and merge before any simulation code.
