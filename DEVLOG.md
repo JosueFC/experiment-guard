@@ -1272,3 +1272,35 @@ Real clicks, outside the window, as a share of the experiments tested:
 
 **Next**
 - Day 21: extend the simulator for the first plan's 270 scenarios, then a timing pilot.
+
+## Day 21: simulation grid and resumable runner (2026-12-29)
+
+**Done**
+- `config/grid.yaml` describes the five blocks of the first ADEMP plan, and `load_grid`
+  expands it into 270 scenarios. It checks the computed effects against the plan's table.
+- `run_grid` gives each scenario its own random stream, stores every replication in
+  DuckDB and skips finished scenarios.
+- `config/grid_tiny.yaml` (10 scenarios) tests it from end to end with seed 1.
+- Added PyYAML and duckdb to the dev group. No scenario was run with the plan's seed.
+
+**Decisions**
+- 135 scenarios can run today (K = 1 and rho = 0). The runner rejects the others before
+  it opens the database.
+- A scenario's replications and its row in `scenarios` are written in one transaction.
+- A results file is only resumed with the same seed, replications, git commit, Python,
+  NumPy and SciPy, and the same settings for every finished scenario.
+
+**Learned**
+- A test that counts scenarios per block passes with wrong factor levels.
+- A rerun that recomputes everything gives the same numbers, so the test must also check
+  what was run.
+- A crash test has to fail during writing, not during simulation.
+- The settings check has to cover every finished scenario before the first write.
+
+**Next**
+- A command line with a `--smoke` mode that reads the git commit from a clean tree.
+- A test for the analysis columns, and a decision on how to keep the final results.
+- A session for the missing simulator work (peeking with effects and loss, outcome
+  correlation), between Day 21 and Day 22.
+- Before the combined block: an amendment on whether whole clusters enrol at one look.
+- Before the timing pilot: an amendment that gives it its own seed.
