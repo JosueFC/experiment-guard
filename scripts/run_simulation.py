@@ -397,6 +397,8 @@ def run_grid(
 
             done[s.scenario_id] = _scenario_settings(s)
             ran_ids.append(s.scenario_id)
+            # Progress only: a long run shows where it is, never a result.
+            print(f"Scenario {s.scenario_id} stored.", flush=True)
 
     return ran_ids
 
