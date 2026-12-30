@@ -1213,7 +1213,8 @@ Real clicks, outside the window, as a share of the experiments tested:
 
 **Done**
 - First half of `docs/ademp2.md`: aims, scenarios, estimands, predictions and the results
-  already seen. It is a draft and stays on its branch until the plan is complete.
+  already seen. It was merged as a draft (#60), with a status line saying that nothing
+  may run until the plan is complete.
 
 **Decisions**
 - 26 scenarios in six blocks, each changing one thing at a time. My first version crossed
@@ -1233,3 +1234,32 @@ Real clicks, outside the window, as a share of the experiments tested:
 **Next**
 - Part 2: methods, performance measures, number of replications, pass rule and seeds.
   Then Amendment 9, and merge before any simulation code.
+
+## Second ADEMP plan, part 2 (2026-12-29)
+
+**Done**
+- Completed `docs/ademp2.md`: methods, measures, 8,000 tests per scenario, the rules for
+  judging the results and the seeds (master seed 20261230, never used in tests).
+- Amendment 9 in the first plan. It also lists the Day 17 peeking results, which no
+  amendment had recorded.
+- A note in the Audit 1 file saying that Claude did the audit.
+
+**Decisions**
+- The bootstrap uses 2,000 resamples instead of 10,000, and scenario 7 is checked with
+  both. The number of tests stays at 8,000.
+- Each check (method, scenario and true value) is labelled in advance: 29 expected to
+  pass, 20 expected to fail and 6 measured only.
+- A predicted share holds if the result is within 2 points.
+- Regression adjustment uses HC2 standard errors.
+
+**Learned**
+- Fewer resamples make a percentile interval slightly too narrow, and more simulated
+  tests do not fix that. At 2,000 resamples the loss is about 0.1 points of coverage.
+- One scenario can pass against one true value and fail against another, so the label
+  belongs to the check and not to the scenario.
+- Unequal variances do not always make classical OLS standard errors wrong. In Block F
+  they come out about right, because both segments have the same size and equally uneven
+  splits. HC2 does not depend on that.
+
+**Next**
+- Day 21: extend the simulator for the first plan's 270 scenarios, then a timing pilot.
