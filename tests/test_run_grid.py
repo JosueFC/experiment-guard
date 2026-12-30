@@ -10,7 +10,9 @@ import scripts.run_simulation as run_sim
 import yaml
 from scripts.run_simulation import load_grid, run_grid
 
+from experimentguard.proportions import two_proportion_ztest
 from experimentguard.simulate import simulate_binary_experiment
+from experimentguard.srm import srm_check
 
 TINY_GRID_PATH = Path(__file__).resolve().parents[1] / "config" / "grid_tiny.yaml"
 MASTER_SEED = 1
@@ -369,3 +371,102 @@ def test_run_grid_is_reproducible_across_separate_databases(tmp_path: Path):
     )
 
     assert _read_replications(db_a) == _read_replications(db_b)
+
+
+def test_run_grid_stores_exact_analysis_columns(tmp_path: Path):
+    db_path = tmp_path / "results.duckdb"
+    scenarios = load_grid(TINY_GRID_PATH)
+
+    run_grid(
+        scenarios,
+        db_path=db_path,
+        master_seed=MASTER_SEED,
+        n_reps=N_REPS,
+        git_commit=GIT_COMMIT,
+    )
+
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        rows = con.execute(
+            """
+            select s.block, s.n_looks,
+                   r.successes_control, r.total_control,
+                   r.successes_treatment, r.total_treatment,
+                   r.estimate, r.standard_error, r.ci_lower, r.ci_upper, r.p_value,
+                   r.srm_p_value, r.srm_flagged, r.peeking_flagged, r.pooled_p_value
+            from replications r
+            join scenarios s on s.scenario_id = r.scenario_id
+            order by r.scenario_id, r.rep
+            """
+        ).fetchall()
+
+    assert len(rows) == len(scenarios) * N_REPS
+
+    for (
+        block,
+        n_looks,
+        s_ctrl,
+        n_ctrl,
+        s_trt,
+        n_trt,
+        estimate,
+        se,
+        ci_lower,
+        ci_upper,
+        p_value,
+        srm_p_value,
+        srm_flagged,
+        peeking_flagged,
+        pooled_p_value,
+    ) in rows:
+        z_res = two_proportion_ztest(
+            successes_control=s_ctrl,
+            total_control=n_ctrl,
+            successes_treatment=s_trt,
+            total_treatment=n_trt,
+        )
+        assert estimate == z_res.difference
+        assert se == z_res.se
+        assert ci_lower == z_res.ci_lower
+        assert ci_upper == z_res.ci_upper
+        assert p_value == z_res.p_value
+
+        srm_res = srm_check((n_ctrl, n_trt))
+        assert srm_p_value == srm_res.p_value
+        assert srm_flagged is bool(srm_res.flagged)
+
+        if n_looks == 1:
+            assert peeking_flagged is False
+
+        if block == "core":
+            pooled_res = two_proportion_ztest(
+                successes_control=s_ctrl,
+                total_control=n_ctrl,
+                successes_treatment=s_trt,
+                total_treatment=n_trt,
+                pooled=True,
+            )
+            assert pooled_p_value == pooled_res.p_value
+        else:
+            assert pooled_p_value is None
+
+
+def test_run_grid_prints_one_progress_line_per_stored_scenario(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    db_path = tmp_path / "results.duckdb"
+    scenarios = load_grid(TINY_GRID_PATH)[:2]
+    settings = {
+        "db_path": db_path,
+        "master_seed": MASTER_SEED,
+        "n_reps": N_REPS,
+        "git_commit": GIT_COMMIT,
+    }
+
+    run_grid(scenarios, **settings)
+    assert capsys.readouterr().out.splitlines() == [
+        "Scenario 1 stored.",
+        "Scenario 2 stored.",
+    ]
+
+    run_grid(scenarios, **settings)
+    assert capsys.readouterr().out == ""

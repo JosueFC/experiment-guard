@@ -1304,3 +1304,30 @@ Real clicks, outside the window, as a share of the experiments tested:
   correlation), between Day 21 and Day 22.
 - Before the combined block: an amendment on whether whole clusters enrol at one look.
 - Before the timing pilot: an amendment that gives it its own seed.
+
+## Day 21, part 2: command line for the simulation runner (2026-12-30)
+
+**Done**
+- `scripts/run_simulation.py` has two modes. `--smoke` runs the tiny grid with seed 1.
+  `--main-run` uses the plan's seed and 8,000 replications, and only from a clean `main`.
+- The runner prints one line per stored scenario and no results.
+- A test now recomputes every stored analysis column from the stored counts.
+- No scenario was run with the plan's seed.
+
+**Decisions**
+- Final results: attach the DuckDB file to a GitHub Release, commit its SHA-256 and run
+  details, and keep a second copy outside the project folder.
+- A run can only be resumed from the same commit, so no pulls or commits in that folder
+  between restarts.
+
+**Learned**
+- A test that compares a constant with itself cannot catch a wrong value.
+- A command-line test needs fakes for every mode, or a broken parser could start the
+  real run.
+
+**Next**
+- A session for the missing simulator work (peeking with effects and loss, outcome
+  correlation), then Day 22: performance measures and their MCSE.
+- Before the combined block: an amendment on whether whole clusters enrol at one look.
+- Before the timing pilot: an amendment that gives it its own seed. The pilot should also
+  time the DuckDB inserts.
