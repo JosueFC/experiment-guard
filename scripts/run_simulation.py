@@ -19,7 +19,10 @@ from scipy.stats import norm
 
 from experimentguard.peeking import peeking_check
 from experimentguard.proportions import two_proportion_ztest
-from experimentguard.simulate import simulate_binary_experiment
+from experimentguard.simulate import (
+    simulate_binary_experiment,
+    simulate_peeking_experiment,
+)
 from experimentguard.srm import srm_check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,8 +58,16 @@ class Scenario:
 
     @property
     def runnable(self) -> bool:
-        """True if this scenario can run on today's simulator (K = 1 and rho = 0)."""
-        return self.n_looks == 1 and self.rho == 0.0
+        """True if this scenario can run on today's simulators.
+
+        Requires rho == 0. For n_looks > 1, also requires cluster_size == 1 and
+        treatment_loss == 0, since the peeking simulator has neither.
+        """
+        if self.rho != 0.0:
+            return False
+        if self.n_looks == 1:
+            return True
+        return self.cluster_size == 1 and self.treatment_loss == 0.0
 
 
 def _solve_delta(n_per_arm: int, p0: float, power: float) -> float:
@@ -187,6 +198,8 @@ def _init_db(con: duckdb.DuckDBPyConnection) -> None:
             srm_flagged boolean not null,
             peeking_flagged boolean not null,
             pooled_p_value double,
+            stopping_look integer not null,
+            nonfinite_looks integer not null,
             primary key (scenario_id, rep)
         )
         """
@@ -235,8 +248,9 @@ def _insert_replications(
             successes_control, total_control,
             successes_treatment, total_treatment,
             estimate, standard_error, ci_lower, ci_upper, p_value,
-            srm_p_value, srm_flagged, peeking_flagged, pooled_p_value
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            srm_p_value, srm_flagged, peeking_flagged, pooled_p_value,
+            stopping_look, nonfinite_looks
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         rows,
     )
@@ -294,7 +308,8 @@ def run_grid(
     unrunnable = [s.scenario_id for s in scenarios if not s.runnable]
     if unrunnable:
         raise ValueError(
-            f"cannot run scenarios with n_looks != 1 or rho != 0: {unrunnable}"
+            "cannot run scenarios with rho != 0, or n_looks > 1 with "
+            f"cluster_size != 1 or treatment_loss != 0: {unrunnable}"
         )
 
     ran_ids: list[int] = []
@@ -339,20 +354,37 @@ def run_grid(
             rep_rows: list[tuple] = []
 
             for rep in range(1, n_reps + 1):
-                exp = simulate_binary_experiment(
-                    baseline_rate=s.p0,
-                    relative_lift=s.relative_lift,
-                    n_per_arm=s.n_per_arm,
-                    cluster_size=s.cluster_size,
-                    treatment_loss=s.treatment_loss,
-                    seed=rng,
-                )
+                if s.n_looks == 1:
+                    exp = simulate_binary_experiment(
+                        baseline_rate=s.p0,
+                        relative_lift=s.relative_lift,
+                        n_per_arm=s.n_per_arm,
+                        cluster_size=s.cluster_size,
+                        treatment_loss=s.treatment_loss,
+                        seed=rng,
+                    )
+                    stopping_look = 1
+                else:
+                    peeking_res = simulate_peeking_experiment(
+                        baseline_rate=s.p0,
+                        relative_lift=s.relative_lift,
+                        n_per_arm=s.n_per_arm,
+                        n_looks=s.n_looks,
+                        seed=rng,
+                    )
+                    exp = peeking_res.experiment
+                    stopping_look = peeking_res.stopping_look
+                    nonfinite_looks = peeking_res.nonfinite_looks
+
                 z_res = two_proportion_ztest(
                     successes_control=exp.successes_control,
                     total_control=exp.total_control,
                     successes_treatment=exp.successes_treatment,
                     total_treatment=exp.total_treatment,
                 )
+                if s.n_looks == 1:
+                    nonfinite_looks = 0 if np.isfinite(z_res.p_value) else 1
+
                 srm_res = srm_check((exp.total_control, exp.total_treatment))
 
                 pooled_p_value: float | None = None
@@ -383,6 +415,8 @@ def run_grid(
                         bool(srm_res.flagged),
                         peeking_flagged,
                         pooled_p_value,
+                        stopping_look,
+                        nonfinite_looks,
                     )
                 )
 
