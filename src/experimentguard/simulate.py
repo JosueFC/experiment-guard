@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from experimentguard.proportions import two_proportion_ztest
+
 
 @dataclass(frozen=True, slots=True)
 class SimulatedExperiment:
@@ -135,6 +137,133 @@ def simulate_binary_experiment(
         total_control=n_ctrl,
         successes_treatment=successes_treatment,
         total_treatment=n_trt,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PeekingExperiment:
+    """Result of one simulated experiment with repeated interim looks."""
+
+    experiment: SimulatedExperiment
+    stopping_look: int
+    nonfinite_looks: int
+
+
+def simulate_peeking_experiment(
+    *,
+    baseline_rate: float,
+    relative_lift: float,
+    n_per_arm: int,
+    n_looks: int,
+    seed: int | np.random.Generator | None = None,
+) -> PeekingExperiment:
+    """Simulate a two-arm experiment that is tested after each of several batches.
+
+    Users arrive in ``n_looks`` equal batches of ``2 * n_per_arm / n_looks``.
+    After each batch the unpooled z-test is run on the cumulative counts, and the
+    experiment stops at the first look with p < 0.05, or else at the last look
+    (docs/ademp.md, Amendment 10). A look with an empty arm or a non-finite
+    p-value does not stop it. There is no clustering or treatment loss.
+
+    Args:
+        baseline_rate: Control conversion rate, strictly between 0 and 1.
+        relative_lift: True relative lift of treatment over control. Must be
+            finite and greater than -1, with
+            ``baseline_rate * (1 + relative_lift) <= 1``.
+        n_per_arm: Planned users per arm, a positive integer.
+        n_looks: Number of looks, a positive integer that divides
+            ``2 * n_per_arm``.
+        seed: Seed or random generator passed to ``np.random.default_rng``.
+            Draw order, for each look in turn: treatment users, control
+            conversions, treatment conversions. All looks are drawn even after
+            an early stop. With ``n_looks=1`` the draws are those of
+            :func:`simulate_binary_experiment` without clusters or loss.
+
+    Returns:
+        A frozen :class:`PeekingExperiment`: the cumulative counts at the
+        stopping look, that look's number (from 1), and the number of looks up
+        to it that had no finite p-value.
+
+    Raises:
+        ValueError: If ``baseline_rate``, ``relative_lift`` or the treatment rate
+            is out of range; if ``n_per_arm`` or ``n_looks`` is not a positive
+            integer; or if ``2 * n_per_arm`` is not divisible by ``n_looks``.
+    """
+    # Written this way, NaN also fails the range check.
+    if not 0 < baseline_rate < 1:
+        raise ValueError(f"baseline_rate must be between 0 and 1, got {baseline_rate}")
+    if not (math.isfinite(relative_lift) and relative_lift > -1):
+        raise ValueError(
+            f"relative_lift must be greater than -1 and finite, got {relative_lift}"
+        )
+    n = _check_positive_int("n_per_arm", n_per_arm)
+    k = _check_positive_int("n_looks", n_looks)
+    if (2 * n) % k != 0:
+        raise ValueError(f"2 * n_per_arm ({2 * n}) must be divisible by n_looks ({k})")
+
+    target_rate = baseline_rate * (1 + relative_lift)
+    if target_rate > 1:
+        raise ValueError(
+            "target rate baseline_rate * (1 + relative_lift) must be at most 1, "
+            f"got {target_rate}"
+        )
+
+    rng = np.random.default_rng(seed)
+    batch_size = (2 * n) // k
+
+    s_ctrl = n_ctrl = s_trt = n_trt = 0
+    stopping_look = k
+    nonfinite_looks = 0
+    stopped_exp: SimulatedExperiment | None = None
+
+    for look in range(1, k + 1):
+        b_trt = int(rng.binomial(batch_size, 0.5))
+        b_ctrl = batch_size - b_trt
+        b_s_ctrl = int(rng.binomial(b_ctrl, baseline_rate))
+        b_s_trt = int(rng.binomial(b_trt, target_rate))
+
+        # Keep drawing after a stop, but leave the totals alone.
+        if stopped_exp is not None:
+            continue
+
+        n_ctrl += b_ctrl
+        n_trt += b_trt
+        s_ctrl += b_s_ctrl
+        s_trt += b_s_trt
+
+        if n_ctrl == 0 or n_trt == 0:
+            p_value = math.nan
+        else:
+            p_value = two_proportion_ztest(
+                successes_control=s_ctrl,
+                total_control=n_ctrl,
+                successes_treatment=s_trt,
+                total_treatment=n_trt,
+            ).p_value
+
+        if not math.isfinite(p_value):
+            nonfinite_looks += 1
+        elif p_value < 0.05:
+            stopping_look = look
+            stopped_exp = SimulatedExperiment(
+                successes_control=s_ctrl,
+                total_control=n_ctrl,
+                successes_treatment=s_trt,
+                total_treatment=n_trt,
+            )
+
+    if stopped_exp is None:
+        stopped_exp = SimulatedExperiment(
+            successes_control=s_ctrl,
+            total_control=n_ctrl,
+            successes_treatment=s_trt,
+            total_treatment=n_trt,
+        )
+
+    return PeekingExperiment(
+        experiment=stopped_exp,
+        stopping_look=stopping_look,
+        nonfinite_looks=nonfinite_looks,
     )
 
 

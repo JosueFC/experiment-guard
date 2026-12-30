@@ -1331,3 +1331,14 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Before the combined block: an amendment on whether whole clusters enrol at one look.
 - Before the timing pilot: an amendment that gives it its own seed. The pilot should also
   time the DuckDB inserts.
+
+## Amendment 10 (2026-12-30)
+
+- Wrote Amendment 10 to docs/ademp.md before any peeking or correlation code:
+  look timing, whole-cluster enrolment, draw order, what is read at the
+  stopping look, and non-finite analyses.
+- A separate review found that the first draft wrongly said no performance
+  result had been seen for scenarios 1–270, and left several choices open.
+  Both were fixed before the commit.
+- Next: simulator support for peeking with effects and loss, then outcome
+  correlation. Draws for the 135 runnable scenarios must not change.
