@@ -29,6 +29,14 @@ print(f"SRM p-value: {srm.p_value:.5f}, flagged: {srm.flagged}")
 
 But if users were meant to be split 50/50, a gap of 500 users is very unlikely to be chance. Some users may have been lost or assigned wrongly, so the lift cannot be trusted until the cause is found.
 
+## What it has found so far
+
+1. **It flags a known failure.** The authors of the [Upworthy Research Archive](https://pmc.ncbi.nlm.nih.gov/articles/PMC8329003) later [identified a period](https://pmc.ncbi.nlm.nih.gov/articles/PMC11239857/) in which randomization probably failed. `pooled_dispersion_check` flagged all 52 sets of 20 experiments from that period. This shows that the check works, not that it discovered the problem. It also flagged 10 of 17 sets before the period and 9 of 174 after it, where chance gives about 1%. That excess is still to be confirmed on new data. [Report](docs/upworthy_exploratory.md)
+2. **Uncorrected p-values mislead at scale.** Outside that period, 1,682 of 3,786 experiments had p < 0.05 for a difference in click rate. Chance alone gives about 187. Bonferroni kept 362 and Benjamini-Hochberg 1,292. [Report](docs/multiple_testing.md)
+3. **Peeking is expensive.** Checking an A/A test 10 times and stopping at the first p < 0.05 gives a false positive 19.3% of the time, not 5%. [Report](docs/peeking.md)
+
+**How it was done.** The simulation study and the main Upworthy checks follow a [written plan](docs/ademp.md) with eight dated amendments, and exploratory results are labelled as such. AI models audited the code twice, and the [audits](docs/audits) are public. The confirmatory Upworthy data has not been opened, and its [decision rule](docs/confirmatory_plan.md) is already fixed.
+
 ## Install
 
 ExperimentGuard is not on PyPI yet. Install it from GitHub (Python 3.12 or later):
@@ -60,19 +68,10 @@ pip install "git+https://github.com/JosueFC/experiment-guard"
 - `simulate_conversion_log`: a list of conversion ids, with optional double logging
 - `peeking_false_positive_rate`: how much repeated looks inflate false positives
 
-## Early results
-
-These come from the exploratory part of the [Upworthy Research Archive](https://pmc.ncbi.nlm.nih.gov/articles/PMC8329003) (4,873 of 32,487 headline experiments), and from simulation. They are not final.
-
-- **Known fault, clearly visible.** In the period that the archive's authors flagged for a randomization problem, 735 of 1,050 experiments (70.0%) failed the sample ratio check. Outside it, 18 of 3,823 (0.5%) failed, where chance alone would give about 4. [Report](docs/upworthy_exploratory.md)
-- **Peeking is expensive.** Checking an A/A test 10 times and stopping at the first p < 0.05 gives a false positive 19.3% of the time, not 5%. [Devlog, Day 17](DEVLOG.md)
-
-Whether the small excess outside the flagged period is real will be tested once, on data that has not been opened, with a [rule fixed in advance](docs/confirmatory_plan.md).
-
 ## Planned
 
 - Variance reduction with CUPED
-- The full simulation study ([pre-registered plan](docs/ademp.md))
+- The full simulation study ([plan](docs/ademp.md))
 - The confirmatory Upworthy run
 - A Streamlit demo and a PyPI release
 

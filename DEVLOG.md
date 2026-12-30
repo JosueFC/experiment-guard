@@ -1176,3 +1176,35 @@ Real clicks, outside the window, as a share of the experiments tested:
 
 **Next**
 - Days 21 to 25: the simulation study.
+
+## Cleanup before Day 21 (2026-12-29)
+
+**Done**
+- README: three findings, each with a link to its report.
+- Two new pages: `docs/multiple_testing.md` (Day 18) and `docs/peeking.md` (Day 17). The
+  results are the same as in this devlog.
+- Tests, in a separate PR: every mechanism with five arms as well as two, a p-value near
+  1e-28 that fails if `chi2.sf` is replaced by `1 - cdf`, and limits for Katz coverage
+  that can fail. The old Katz assertion could not.
+- The changelog was already updated for 0.2.0.
+
+**Correction to Day 15b, part 2**
+- I wrote that my predictions held. That is not exact. I predicted a count rate below 1%
+  for mechanism 8, and with drawn arms it was 1.02%, which is within one MCSE of 1%. The
+  other predictions held.
+
+**Decisions**
+- The README says that the check flags a known failure, not that it discovered one. The
+  archive's authors probably found that period by looking for imbalance.
+- The README also gives the result before that period (10 of 17 sets), not only the
+  smaller one after it (9 of 174).
+- The README says that AI models did the audits.
+
+**Learned**
+- Changing a tolerance from absolute to relative was not enough to catch `1 - cdf`. The
+  test also needed a very small p-value.
+
+**Next**
+- Update the Scope of Work. It is the last item on the "later PR" list.
+- Write the second ADEMP plan, before the main runs of the first one, so that their
+  results cannot influence it.
