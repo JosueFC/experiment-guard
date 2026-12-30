@@ -170,15 +170,16 @@ def test_small_control_count_gives_impossible_linear_bound():
 def test_linear_delta_undercovers_when_control_rate_is_small():
     # True p0 = 0.005, p1 = 0.015, so the true relative lift is 2.0.
     # Measured offline with 200_000 replications: delta covers ~0.92 and its
-    # lower bound is below -1 in ~58% of them; Katz covers ~0.97 (conservative).
+    # lower bound is below -1 in ~58% of them; Katz covers ~0.96 (conservative).
     reps = 20_000
     d_cov, d_below, _ = _coverage("delta", 0.005, 0.015, 1_000, reps=reps, seed=3)
-    k_cov, k_below, _ = _coverage("katz", 0.005, 0.015, 1_000, reps=reps, seed=3)
+    k_cov, _, _ = _coverage("katz", 0.005, 0.015, 1_000, reps=reps, seed=3)
 
     mcse = math.sqrt(0.95 * 0.05 / reps)  # Monte Carlo SE of a coverage rate
     assert d_cov < 0.95 - 5 * mcse
     assert d_below > 0.3
-    assert k_below == 0
+    # Katz: not clearly too narrow, and not so wide that it covers almost always.
+    assert 0.95 - 5 * mcse <= k_cov < 0.99
     assert k_cov > d_cov
 
 

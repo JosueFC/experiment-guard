@@ -348,34 +348,39 @@ def test_assign_counts_respects_unequal_shares():
 
 
 @pytest.mark.parametrize(
-    ("mechanism", "phi"),
+    ("mechanism", "phi_two_arms", "phi_five_arms"),
     [
-        pytest.param("none", 1, id="none"),
-        pytest.param("clumps_2", 2, id="clumps-2"),
-        pytest.param("clumps_10", 10, id="clumps-10"),
+        pytest.param("none", 1, 1, id="none"),
+        pytest.param("clumps_2", 2, 2, id="clumps-2"),
+        pytest.param("clumps_10", 10, 10, id="clumps-10"),
         # Amendment 2, change 3: 10 tests with clumps of 2 and 10 ordinary.
-        pytest.param("partial", 1.5, id="partial"),
+        pytest.param("partial", 1.5, 1.5, id="partial"),
         # 500 blocks of 16 + 500 of 17: (500 * 16**2 + 500 * 17**2) / 16,500 = 545 / 33.
-        pytest.param("time_blocks", 545 / 33, id="time-blocks"),
-        # Post-loss p0 = 1 / 1.99, p1 = 0.99 / 1.99, E[N'] = 16,500 * 0.995.
-        pytest.param("steady_loss", 1.4145, id="steady-loss"),
-        # Weights [1, 1.1] -> p1 = 1.1 / 2.1 -> 4*p0*p1 + 4*N*(p1 - 0.5)**2.
-        pytest.param("unequal_shares", 38.4127, id="unequal-shares"),
+        pytest.param("time_blocks", 545 / 33, 545 / 33, id="time-blocks"),
+        # One arm's share is (1 + r) times each other arm's, for k arms and N users:
+        # phi = 1 + (N - 1) * (r / (k + r))**2.
+        # Steady loss: r = -0.01, and N = 16,500 * (k - 0.01) / k after the loss.
+        pytest.param("steady_loss", 1.4145, 1.0661, id="steady-loss"),
+        # Unequal shares: r = 0.1 and N = 16,500.
+        pytest.param("unequal_shares", 38.4127, 7.3433, id="unequal-shares"),
         # Amendment 2, change 3: 1 test with clumps of 10 and 19 ordinary.
-        pytest.param("one_broken", 1.45, id="one-broken"),
+        pytest.param("one_broken", 1.45, 1.45, id="one-broken"),
     ],
 )
-def test_mechanism_dispersion_matches_theory(mechanism, phi):
-    # Expected phi per test is (n_a * s_a**2 + n_b * s_b**2) / N.
-    rng = np.random.default_rng(42)
+def test_mechanism_dispersion_matches_theory(mechanism, phi_two_arms, phi_five_arms):
+    # For clumps, expected phi per test is (n_a * s_a**2 + n_b * s_b**2) / N, for any
+    # number of arms.
     shape = (2_000, 20)
 
-    statistics = simulate_statistics(
-        rng, mechanism, np.full(shape, 2), np.full(shape, 16_500)
-    )
+    for n_arms, phi in ((2, phi_two_arms), (5, phi_five_arms)):
+        statistics = simulate_statistics(
+            np.random.default_rng(42),
+            mechanism,
+            np.full(shape, n_arms),
+            np.full(shape, 16_500),
+        )
 
-    # Two-arm tests have df = 1, so phi is the mean statistic.
-    assert statistics.mean() == pytest.approx(phi, rel=0.05)
+        assert statistics.mean() / (n_arms - 1) == pytest.approx(phi, rel=0.02)
 
 
 def test_mixed_arms_and_totals_return_to_the_right_test():

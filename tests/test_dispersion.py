@@ -46,8 +46,21 @@ def test_hand_case_three_experiments():
 
     assert result.statistic == pytest.approx(8.0, abs=TOL, rel=0)
     assert result.df == 2
-    assert result.p_value == pytest.approx(math.exp(-8 / 2), abs=TOL, rel=0)
+    assert result.p_value == pytest.approx(math.exp(-8 / 2), rel=1e-9, abs=0)
     assert result.flagged is False
+
+
+def test_tiny_p_value_is_accurate():
+    # Signed z-scores 0, +8 and -8: variance 64, statistic 128 and df 2, so
+    # p = exp(-64), about 1.6e-28. Computing 1 - cdf would give 0.
+    result = count_dispersion_test(
+        control_counts=[50, 10, 90],
+        treatment_counts=[50, 90, 10],
+    )
+
+    assert result.statistic == pytest.approx(128.0, rel=1e-12, abs=0)
+    assert result.p_value == pytest.approx(math.exp(-64), rel=1e-9, abs=0)
+    assert result.flagged is True
 
 
 def test_steady_treatment_loss_is_not_flagged_as_clumping():
