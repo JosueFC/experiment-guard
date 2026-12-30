@@ -2,7 +2,7 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28 and 2026-12-29 (twice); see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice) and 2026-12-30; see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
@@ -10,8 +10,9 @@ before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
 [Amendment 5](#amendment-5--2026-12-26),
 [Amendment 6](#amendment-6--2026-12-27),
 [Amendment 7](#amendment-7--2026-12-28),
-[Amendment 8](#amendment-8--2026-12-29) and
-[Amendment 9](#amendment-9--2026-12-29).** The original text below is
+[Amendment 8](#amendment-8--2026-12-29),
+[Amendment 9](#amendment-9--2026-12-29) and
+[Amendment 10](#amendment-10--2026-12-30).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -171,6 +172,10 @@ they differ from this table in the fifth decimal place.
 > after 2n·k/K users have enrolled in total. In the combined block, losses
 > happen as users enrol, without regard to cluster.
 
+> **Amended (Amendment 10, changes 1 to 3):** with K > 1, looks are timed on
+> users enrolled before loss. In the combined block, whole clusters enrol at
+> one look, and the steps at each look are fixed.
+
 ### Design: fractional, 243 scenarios
 
 The full factorial design would have 3 × 3 × 3 × 4 × 3 × 3 = **972**
@@ -253,6 +258,10 @@ replication, so comparisons between methods use common random numbers.
 > two label-free set-level checks: pooled dispersion (primary) and a count of
 > imbalanced tests (secondary).
 
+> **Clarified (Amendment 10, changes 5 and 6):** with K > 1, every analysis
+> and the SRM check use the data at the stopping look, and the peeking check
+> reads the planned K.
+
 The peeking check is deterministic given the look log, so its detection rate is
 1 and its false alarm rate is 0 by construction. They will be reported as a
 check on the code, and the study's interest for peeking is Aim 3 (how much
@@ -285,6 +294,9 @@ Every reported performance value will carry its MCSE.
 >
 > **Amended (Amendment 2, change 3):** the count-only block runs 10,000 sets
 > per scenario.
+
+> **Amended (Amendment 10, changes 7 and 8):** how SRM rates are reported with
+> K > 1, and what is stored about non-finite analyses.
 
 ## Number of replications per scenario
 
@@ -417,6 +429,9 @@ not change any result because each scenario has its own random stream.
 > streams they had, and the count-only block uses children 270–285. The
 > `child.spawn(1)[0]` streams are no longer used.
 
+> **Extended (Amendment 10, change 4):** the order of random draws with K > 1
+> is fixed.
+
 ## Amendments
 
 ### Amendment 1 — 2026-12-21
@@ -505,6 +520,10 @@ No other performance results have been seen.
    "continue". At the final look it counts as no rejection, and a missing
    interval counts as not covering θ. Such replications are counted and
    reported, as the Reproducibility section already requires.
+
+   > **Clarified (Amendment 10, change 8):** a zero standard error counts as a
+   > non-finite p-value and a missing interval. Looks with a non-finite p-value
+   > are counted.
 
 9. **Numbering and seeds (finding 12).** Scenarios are numbered 1–270 in the
    order of the design table. Inside a block, factors vary in the order n,
@@ -1033,3 +1052,84 @@ earlier amendment listed. It is made before any pilot or main simulation runs.
    they have unit tests and no rates (Amendment 8, change 3).
 
 The 270 scenarios and the count-only block of this study do not change.
+
+### Amendment 10 — 2026-12-30
+
+**Reason.** Amendment 1 (changes 1, 2 and 6) assigns whole clusters to an arm and
+loses users as they enrol, but does not say whether a cluster enrols at one look or
+is split across looks. The plan also leaves open what the checks read when a test
+stops early, what is kept about the looks, and the order of random draws. This
+amendment settles these. It is made after simulation code existed and before any
+pilot or main run of scenarios 1–270. The count-only block (scenarios 271–286) has
+had its frozen run.
+
+**Results seen before this amendment.** Some performance results bearing on
+scenarios 1–270 have been seen:
+
+- SRM rates that Audit 1 estimated at the settings of some core and SRM scenarios,
+  listed in Amendment 1;
+- SRM behaviour under clumps of 10 in a reviewer's simulation, listed in Amendment 2;
+- A/A peeking rates and the simulator's unit tests, listed in Amendment 9;
+- the count-only block's results (scenarios 271–286).
+
+The runner's test and smoke runs on scenario settings used seed 1 and reported no
+performance rates.
+
+**Changes.**
+
+1. **Look timing (both blocks with K > 1; restates the note under "How each failure
+   is generated").** Look t of K comes after 2n·t/K users have enrolled in total,
+   counted before any loss.
+
+2. **Cluster enrolment (combined block).** A whole cluster of m = 10 users enrols at
+   one look. Each look enrols c = 2n/(mK) clusters, which is 40, 400 or 4,000 for
+   n = 1,000, 10,000 or 100,000 with K = 5. The code raises an error if c is not a
+   whole number. The design effect 1 + (m − 1)ρ is defined before loss. After loss,
+   treatment clusters have unequal sizes.
+
+3. **Steps at each look (combined block).**
+   1. Each newly enrolled cluster is assigned to treatment independently with
+      probability 0.5, and to control otherwise.
+   2. For each newly enrolled cluster, q is drawn once from
+      Beta(p(1 − ρ)/ρ, (1 − p)(1 − ρ)/ρ), where p is p₀ in control and p₁ = p₀ + θ
+      in treatment, and its conversions are drawn from Binomial(m, q).
+   3. Each newly enrolled treatment non-converter is lost independently with
+      probability λ / (1 − p₁), without regard to cluster. The expected number lost
+      is λ times the treatment users enrolled. At ρ = 0 the number lost has the same
+      distribution as in the SRM block, but here it depends on the conversions: more
+      converters mean fewer expected losses.
+
+4. **Draw order (K > 1).** Replications are drawn one at a time, and looks in order
+   within a replication. All K looks are drawn, then the stopping look is found.
+   - Peeking block, each look: treatment users from Binomial(2n/K, 0.5), then control
+     conversions, then treatment conversions.
+   - Combined block, each look: treatment clusters from Binomial(c, 0.5); q and then
+     conversions for the control clusters; q and then conversions for the treatment
+     clusters; then the number lost, from Binomial(treatment non-converters,
+     λ / (1 − p₁)).
+
+   Scenarios with K = 1 keep their existing draws.
+
+5. **Stopping and reporting (K > 1).** The stopping look is the first with p < 0.05
+   in the naive analysis, or look K if there is none. The stored counts, estimate,
+   standard error, interval, p-value and SRM decision use the cumulative data at
+   that look, without the lost users. Later looks are discarded. An SRM flag does not
+   stop the experiment.
+
+6. **Peeking check.** It reads the planned number of looks, K, wherever the
+   replication stops, so it flags every replication with K > 1.
+
+7. **SRM rates (K > 1).** In the peeking block, the SRM false-alarm rate is taken at
+   the stopping look and reported for K = 5 and K = 20 apart from the K = 1 cells. In
+   the combined block, the SRM rate is reported as a firing rate, neither detection
+   nor false alarm, because clumping and loss both raise it.
+
+8. **Non-finite analyses (clarifies Amendment 1, change 8).** Each replication stores
+   the stopping look and the number of looks, up to and including it, with a
+   non-finite p-value. A zero standard error gives a non-finite p-value, and its
+   interval counts as missing, so as not covering θ, in every scenario.
+
+**Notes and status.** Pointer notes are added under "How each failure is generated",
+"Methods", "Performance measures", "Reproducibility and seeds" and Amendment 1,
+change 8. The status list at the top of this plan and the
+amendment count in the README are updated.
