@@ -1,8 +1,11 @@
-"""Grid loader and resumable runner for ExperimentGuard ADEMP Plan 1."""
+"""Grid loader, resumable runner and command line for ADEMP Plan 1 (docs/ademp.md)."""
 
 from __future__ import annotations
 
+import argparse
 import platform
+import subprocess
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,8 +22,19 @@ from experimentguard.proportions import two_proportion_ztest
 from experimentguard.simulate import simulate_binary_experiment
 from experimentguard.srm import srm_check
 
-GRID_PATH = Path(__file__).resolve().parents[1] / "config" / "grid.yaml"
+ROOT = Path(__file__).resolve().parents[1]
+GRID_PATH = ROOT / "config" / "grid.yaml"
+TINY_GRID_PATH = ROOT / "config" / "grid_tiny.yaml"
+DB_PATH = ROOT / "data" / "derived" / "simulation_main.duckdb"
 ALPHA = 0.05
+
+# Fixed by the plan. Never use this seed in a test or a trial run.
+MASTER_SEED = 20261215
+N_REPS = 8_000
+
+# A trial run uses another seed and prints no rates.
+SMOKE_SEED = 1
+SMOKE_REPS = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,3 +399,77 @@ def run_grid(
             ran_ids.append(s.scenario_id)
 
     return ran_ids
+
+
+def _git(*args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True
+    )
+    return done.stdout.strip()
+
+
+def require_clean_main() -> str:
+    """Return the commit hash, or stop unless on main with nothing uncommitted."""
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch != "main":
+        raise SystemExit(f"The main run must be on main, not {branch}")
+    if _git("status", "--porcelain"):
+        raise SystemExit("The main run needs a clean tree; commit or stash first")
+    return _git("rev-parse", "HEAD")
+
+
+def smoke_run(db_path: Path | None = None) -> list[int]:
+    """Run the tiny grid with the test seed and return the numbers run.
+
+    Without db_path the results go to a temporary file that is then removed.
+    """
+    scenarios = load_grid(TINY_GRID_PATH)
+    with tempfile.TemporaryDirectory() as tmp:
+        ran = run_grid(
+            scenarios,
+            db_path=db_path or Path(tmp) / "smoke.duckdb",
+            master_seed=SMOKE_SEED,
+            n_reps=SMOKE_REPS,
+            git_commit="smoke",
+        )
+    skipped = len(scenarios) - len(ran)
+    print(f"Smoke run: {len(ran)} scenarios ran, {skipped} skipped.")
+    return ran
+
+
+def main_run() -> list[int]:
+    """Run or resume the full grid with the plan's seed, from clean main."""
+    commit = require_clean_main()
+    scenarios = load_grid(GRID_PATH)
+    ran = run_grid(
+        scenarios,
+        db_path=DB_PATH,
+        master_seed=MASTER_SEED,
+        n_reps=N_REPS,
+        git_commit=commit,
+    )
+    skipped = len(scenarios) - len(ran)
+    print(f"Main run: {len(ran)} scenarios ran, {skipped} skipped.")
+    return ran
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--smoke", action="store_true", help="check that it runs; shows no rates"
+    )
+    mode.add_argument(
+        "--main-run",
+        action="store_true",
+        help="run or resume the plan's seed, from clean main",
+    )
+    args = parser.parse_args(argv)
+    if args.smoke:
+        smoke_run()
+    else:
+        main_run()
+
+
+if __name__ == "__main__":
+    main()
