@@ -2,7 +2,7 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice) and 2026-12-30; see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30 and 2026-12-31; see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
@@ -11,8 +11,9 @@ before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
 [Amendment 6](#amendment-6--2026-12-27),
 [Amendment 7](#amendment-7--2026-12-28),
 [Amendment 8](#amendment-8--2026-12-29),
-[Amendment 9](#amendment-9--2026-12-29) and
-[Amendment 10](#amendment-10--2026-12-30).** The original text below is
+[Amendment 9](#amendment-9--2026-12-29),
+[Amendment 10](#amendment-10--2026-12-30) and
+[Amendment 11](#amendment-11--2026-12-31).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -403,6 +404,9 @@ not change any result because each scenario has its own random stream.
 > count-only block: 16 × 10,000 × 20 = 3.2 million experiments of arm counts
 > only.
 
+> **Clarified (Amendment 11, changes 1 to 6):** the timing pilot's seed, how it
+> runs, what is timed and kept, and when the main run is split.
+
 ## Reproducibility and seeds
 
 - One master seed, **20261215**, fixed now.
@@ -431,6 +435,9 @@ not change any result because each scenario has its own random stream.
 
 > **Extended (Amendment 10, change 4):** the order of random draws with K > 1
 > is fixed.
+
+> **Extended (Amendment 11, change 1):** the timing pilot has its own master
+> seed, `20270101`.
 
 ## Amendments
 
@@ -1133,3 +1140,44 @@ performance rates.
 "Methods", "Performance measures", "Reproducibility and seeds" and Amendment 1,
 change 8. The status list at the top of this plan and the
 amendment count in the README are updated.
+
+### Amendment 11 — 2026-12-31
+
+**Reason.** The plan specifies that the timing pilot runs 100 replications per
+scenario solely to measure run time, and that its performance numbers are neither
+inspected nor reported. It leaves open the pilot's master seed, how the pilot is
+run, what is timed and kept, how its results file is disposed of, and how the main
+run is split across processes. This amendment settles those details. It is made
+after simulation and runner code existed and before any pilot or main run of
+scenarios 1–270. The count-only block (scenarios 271–286) has had its frozen run.
+
+**Results seen before this amendment.** Some performance results bearing on
+scenarios 1–270 have been seen, as listed in Amendment 10 (Audit 1's estimated SRM
+rates, the reviewer's clumps-of-10 SRM simulation, the A/A peeking rates and
+simulator unit tests, and the count-only block's results). No test or smoke run
+since Amendment 10 reported a performance rate for scenarios 1–270. Runs of grid
+scenarios through the runner used seed 1; simulator unit tests used other fixed
+seeds, none of them a seed reserved by either plan.
+
+**Changes.**
+
+1. **Seed and stream layout.** The timing pilot uses master seed `20270101`
+   (unused elsewhere in the repository) with the same stream layout as the main
+   study: scenario k uses child k − 1 of `SeedSequence(20270101).spawn(270)`.
+2. **Scenarios and run.** The pilot runs all 270 scenarios (1–270) at 100
+   replications each, in a single process, from a clean commit on main.
+3. **What is timed.** The pilot records wall-clock time per scenario, including
+   the DuckDB database inserts.
+4. **What is kept.** Only the per-scenario wall times, the git commit, and the
+   machine details (hardware, OS, and Python, NumPy, SciPy and DuckDB versions)
+   are retained.
+5. **Results file disposal.** The pilot's DuckDB results file is deleted once
+   timing finishes, without querying any result or analysis columns.
+6. **Splitting the main run.** The estimated main-run time is 80 times the total
+   pilot time (8,000 replications against 100). If it exceeds 24 hours, the main
+   run is split by scenario across processes, as the plan specifies, with each
+   process writing its own results file.
+
+**Notes and status.** Pointer notes are added under "Reproducibility and seeds"
+and "Compute". The status list at the top of this plan and the amendment count in
+the README are updated.
