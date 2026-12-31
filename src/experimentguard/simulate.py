@@ -47,6 +47,7 @@ def simulate_binary_experiment(
     n_per_arm: int,
     cluster_size: int = 1,
     treatment_loss: float = 0.0,
+    rho: float = 0.0,
     seed: int | np.random.Generator | None = None,
 ) -> SimulatedExperiment:
     """Simulate one two-arm experiment with a known true relative lift.
@@ -56,11 +57,15 @@ def simulate_binary_experiment(
     assigned to treatment independently with probability 0.5, so arm sizes are
     random (docs/ademp.md, Amendment 1). With ``cluster_size`` above 1, whole
     clusters are assigned instead, which leaves the expected arm size unchanged
-    and multiplies its variance by ``cluster_size``. Conversions are still
-    independent between users (outcome correlation is not simulated).
+    and multiplies its variance by ``cluster_size``. Use ``relative_lift=0.0``
+    for an A/A experiment.
 
-    Only the aggregate counts are simulated (``rng.binomial``), which is all the
-    proportion tests need. Use ``relative_lift=0.0`` for an A/A experiment.
+    When ``rho == 0`` (the default), conversions are independent between users.
+    When ``rho > 0``, each cluster first draws its own conversion rate
+    ``q ~ Beta(p * (1 - rho) / rho, (1 - p) * (1 - rho) / rho)`` and then its
+    ``cluster_size`` users convert as ``Binomial(cluster_size, q)``. The mean
+    conversion rate stays at ``p`` while the variance of the arm rate scales by
+    the design effect ``1 + (cluster_size - 1) * rho``.
 
     Args:
         baseline_rate: Control conversion rate, strictly between 0 and 1.
@@ -77,22 +82,27 @@ def simulate_binary_experiment(
             and 1 inclusive. Lost users are removed only from treatment
             non-converters, so losing more than the available non-converters
             leaves only converters.
+        rho: Intra-cluster correlation of conversions, at least 0 and below 1.
+            The default, 0, keeps users independent.
         seed: Seed or random generator passed to ``np.random.default_rng``.
             Passing an ``int`` creates a fresh generator (identical calls
             repeat); passing an existing ``Generator`` uses it directly and
             advances its state across calls. Draw order: number of treatment
-            clusters, control conversions, treatment conversions, and (only
-            when ``treatment_loss > 0``) lost treatment users.
+            clusters; control conversions; treatment conversions; and (only
+            when ``treatment_loss > 0``) lost treatment users. With ``rho > 0``,
+            each arm's conversions are drawn as its cluster ``q`` values, then
+            their conversions.
 
     Returns:
         A frozen :class:`SimulatedExperiment` with plain Python ``int`` fields.
 
     Raises:
-        ValueError: If ``baseline_rate`` is not strictly between 0 and 1; if
-            ``relative_lift`` is not finite and greater than -1; if the
-            treatment rate would exceed 1; if ``n_per_arm`` or ``cluster_size`` is
-            not a positive integer; if ``2 * n_per_arm`` is not divisible by
-            ``cluster_size``; or if ``treatment_loss`` is not between 0 and 1.
+        ValueError: If ``baseline_rate`` is not in ``(0, 1)``, ``relative_lift``
+            is not finite and above ``-1``, ``n_per_arm`` or ``cluster_size`` is
+            not a positive integer, ``2 * n_per_arm`` is not divisible by
+            ``cluster_size``, ``treatment_loss`` is not in ``[0, 1]``, ``rho`` is
+            not in ``[0, 1)`` (including NaN), ``target_rate > 1``, or
+            ``rho > 0`` with ``target_rate == 1``.
     """
     # Written this way, NaN also fails the range check.
     if not 0 < baseline_rate < 1:
@@ -113,6 +123,9 @@ def simulate_binary_experiment(
         raise ValueError(
             f"treatment_loss must be between 0 and 1, got {treatment_loss}"
         )
+    # Written this way, NaN also fails the range check.
+    if not 0 <= rho < 1:
+        raise ValueError(f"rho must be at least 0 and below 1, got {rho}")
 
     target_rate = baseline_rate * (1 + relative_lift)
     if target_rate > 1:
@@ -120,12 +133,36 @@ def simulate_binary_experiment(
             "target rate baseline_rate * (1 + relative_lift) must be at most 1, "
             f"got {target_rate}"
         )
+    if rho > 0 and target_rate >= 1:
+        raise ValueError(
+            f"target rate must be strictly below 1 when rho > 0, got {target_rate}"
+        )
 
     rng = np.random.default_rng(seed)
-    n_trt = int(rng.binomial(2 * n // m, 0.5)) * m
-    n_ctrl = 2 * n - n_trt
-    successes_control = int(rng.binomial(n_ctrl, baseline_rate))
-    successes_treatment = int(rng.binomial(n_trt, target_rate))
+    total_clusters = (2 * n) // m
+    k_trt = int(rng.binomial(total_clusters, 0.5))
+    k_ctrl = total_clusters - k_trt
+    n_trt = k_trt * m
+    n_ctrl = k_ctrl * m
+
+    if rho == 0:
+        successes_control = int(rng.binomial(n_ctrl, baseline_rate))
+        successes_treatment = int(rng.binomial(n_trt, target_rate))
+    else:
+        conc = (1.0 - rho) / rho
+        q_ctrl = rng.beta(
+            baseline_rate * conc,
+            (1.0 - baseline_rate) * conc,
+            size=k_ctrl,
+        )
+        successes_control = int(rng.binomial(m, q_ctrl).sum())
+
+        q_trt = rng.beta(
+            target_rate * conc,
+            (1.0 - target_rate) * conc,
+            size=k_trt,
+        )
+        successes_treatment = int(rng.binomial(m, q_trt).sum())
 
     if treatment_loss > 0:
         lost = int(rng.binomial(n_trt, treatment_loss))

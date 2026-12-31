@@ -1350,3 +1350,12 @@ Real clicks, outside the window, as a share of the experiments tested:
 - K > 1 with loss or clusters is rejected, so nothing is silently ignored.
 - 189 of 270 scenarios are now runnable. Draws for the earlier 135 are unchanged.
 - Next: outcome correlation (ρ > 0), then the combined block.
+
+## Outcome correlation (2026-12-30)
+
+- simulate_binary_experiment takes rho: each cluster draws its own rate from a
+  Beta distribution, then Binomial conversions. With rho = 0 the draws are
+  unchanged.
+- Tests pin the old counts, replay the new draw order and check the variance
+  against the design effect 1 + (m - 1) rho.
+- Next: pass rho through the runner, then the combined block.
