@@ -2,7 +2,7 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30 and 2026-12-31; see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30 and 2026-12-31 (twice); see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
@@ -12,8 +12,9 @@ before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
 [Amendment 7](#amendment-7--2026-12-28),
 [Amendment 8](#amendment-8--2026-12-29),
 [Amendment 9](#amendment-9--2026-12-29),
-[Amendment 10](#amendment-10--2026-12-30) and
-[Amendment 11](#amendment-11--2026-12-31).** The original text below is
+[Amendment 10](#amendment-10--2026-12-30),
+[Amendment 11](#amendment-11--2026-12-31) and
+[Amendment 12](#amendment-12--2026-12-31).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -38,6 +39,9 @@ cannot be tuned to the results.
 - A timing pilot (see [Compute](#compute)) may run before the main study. Its
   outputs are used only to measure run time, and its performance numbers are
   neither inspected nor reported.
+
+> **Clarified (Amendment 12, changes 1, 2, 5 and 6):** what the pilot times and
+> keeps, when it is valid, and how its results file is handled.
 
 > **Note (Amendment 1):** the Amendments section discloses performance numbers
 > that an independent code audit computed before the amendment. They are
@@ -406,6 +410,9 @@ not change any result because each scenario has its own random stream.
 
 > **Clarified (Amendment 11, changes 1 to 6):** the timing pilot's seed, how it
 > runs, what is timed and kept, and when the main run is split.
+
+> **Amended (Amendment 12, changes 1 to 8):** one timer around the whole run
+> replaces per-scenario times, and the pilot's conditions and reruns are fixed.
 
 ## Reproducibility and seeds
 
@@ -1178,6 +1185,68 @@ seeds, none of them a seed reserved by either plan.
    run is split by scenario across processes, as the plan specifies, with each
    process writing its own results file.
 
+> **Amended (Amendment 12, changes 1 to 9):** changes 3 and 4 are replaced,
+> changes 1, 5 and 6 are clarified or amended, and the statement about unit-test
+> seeds is corrected.
+
 **Notes and status.** Pointer notes are added under "Reproducibility and seeds"
 and "Compute". The status list at the top of this plan and the amendment count in
 the README are updated.
+
+### Amendment 12 — 2026-12-31
+
+**Reason.** Two reviews of Amendment 11, made after it was merged, found that it
+does not define the timed interval, that times kept per scenario would hint at how
+early experiments stop, and that it has no rule for interrupted or repeated pilots.
+This amendment settles these. It is made before any pilot code and before any pilot
+or main run of scenarios 1–270.
+
+**Results seen before this amendment.** As listed in Amendment 11. The two reviews
+ran no scenario and reported no performance rates.
+
+**Changes.**
+
+1. **What is timed (replaces Amendment 11, change 3).** One wall-clock timer runs
+   around a single call of the runner on all 270 scenarios and an empty results
+   file. It starts just before the call and stops when the call returns, so it
+   includes creating the file, simulation, analysis, inserts, commits and closing.
+   No time is recorded for any single scenario, and progress output is not logged.
+
+2. **What is kept (replaces Amendment 11, change 4).** The DEVLOG records the date,
+   the total time, the estimated main-run time, the decision on splitting, the git
+   commit, the CPU model, number of logical cores and memory, the operating system,
+   and the Python, NumPy, SciPy and DuckDB versions.
+
+3. **The estimate (clarifies Amendment 11, change 6).** 80 times the pilot time is a
+   rough guide. It counts costs paid once per scenario 80 times, and it does not
+   allow for a machine slowing down during a long run. The 24-hour rule is unchanged.
+
+4. **Conditions.** The pilot and the main run use the same machine, on mains power,
+   with sleep turned off and no other heavy work. The pilot is repeated if the
+   machine, the simulator, the analysis code or the storage code changes before the
+   main run. Turning on the main run is not such a change.
+
+5. **Failed and repeated pilots.** A pilot is valid only if one call completes all
+   270 scenarios. After any other outcome the pilot starts again from an empty file.
+   A valid pilot is repeated only for a change named in change 4, and the latest
+   valid pilot is used. The DEVLOG records every attempt and why it was made.
+
+6. **Results file (clarifies Amendment 11, change 5).** The pilot writes to
+   `data/derived/simulation_pilot.duckdb`, never to the main run's file. After every
+   attempt, the file and any `.wal` file beside it are deleted without querying them.
+
+7. **Splitting (clarifies Amendment 11, change 6).** The main run is split only if
+   the estimate exceeds 24 hours. The number of processes, the assignment of
+   scenarios, the file names and the check that scenarios 1–270 appear exactly once
+   are then fixed in a further amendment before the main run.
+
+8. **Pilot seed (amends Amendment 11, change 1).** Seed `20270101` is reserved: it is
+   never used in a test or trial run. Scenario k uses child k − 1; spawning 270 or
+   286 children gives these scenarios the same streams.
+
+9. **Correction.** Amendment 11 says that simulator unit tests used "other" fixed
+   seeds than the runner. Some also used seed 1. No test drew from a reserved seed.
+
+**Notes and status.** Pointer notes are added under "Pre-registration and
+amendments" and "Compute", and in Amendment 11. The status list at the top of this
+plan and the amendment count in the README are updated.

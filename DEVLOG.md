@@ -1382,3 +1382,11 @@ Real clicks, outside the window, as a share of the experiments tested:
   simulator, so all 270 scenarios run. Removed the runnable gate.
 - Added MAIN_RUN_ENABLED = False, so --main-run refuses until Audit 3 is done.
 - Next: the amendment giving the timing pilot its own seed, then the pilot.
+
+## Amendments 11 and 12: the timing pilot (2026-12-31)
+
+- Amendment 11 gave the pilot its own seed. It was merged before review.
+- Two AI reviews then found that the timed interval was undefined, that times
+  per scenario would hint at early stopping, and that interrupted pilots were not
+  covered. Amendment 12 fixes these before any pilot code or run.
+- Next: the pilot mode in the runner, then the pilot.
