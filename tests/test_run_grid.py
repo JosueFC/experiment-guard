@@ -335,8 +335,8 @@ def test_run_grid_rolls_back_on_write_crash_and_resumes_cleanly(
 
 def test_run_grid_rejects_unrunnable_scenario_before_writing(tmp_path: Path):
     db_path = tmp_path / "results.duckdb"
-    bad_grid_path = _write_peeking_grid(tmp_path)
-    scenarios = load_grid(bad_grid_path)
+    scenarios = load_grid(TINY_GRID_PATH)
+    scenarios[-1] = replace(scenarios[-1], rho=0.01)
 
     with pytest.raises(ValueError, match="runnable|n_looks|rho"):
         run_grid(
