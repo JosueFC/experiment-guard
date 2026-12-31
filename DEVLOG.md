@@ -1343,7 +1343,7 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Next: simulator support for peeking with effects and loss, then outcome
   correlation. Draws for the 135 runnable scenarios must not change.
 
-  ## Peeking in the runner (2026-12-30)
+## Peeking in the runner (2026-12-30)
 
 - Added simulate_peeking_experiment and connected it to the runner: scenarios
   with K > 1 use it, and each row stores stopping_look and nonfinite_looks.
@@ -1359,3 +1359,10 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Tests pin the old counts, replay the new draw order and check the variance
   against the design effect 1 + (m - 1) rho.
 - Next: pass rho through the runner, then the combined block.
+
+## Correlation in the runner (2026-12-30)
+
+- The runner passes rho to the simulator for one-look scenarios, so 243 of 270
+  scenarios are runnable. K > 1 with rho, loss or clusters is still rejected.
+- Moved the runnable count to one test file.
+- Next: the combined block (peeking, clusters, rho and loss together).

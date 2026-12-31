@@ -60,14 +60,13 @@ class Scenario:
     def runnable(self) -> bool:
         """True if this scenario can run on today's simulators.
 
-        Requires rho == 0. For n_looks > 1, also requires cluster_size == 1 and
-        treatment_loss == 0, since the peeking simulator has neither.
+        Any scenario with n_looks == 1 can run. For n_looks > 1, requires
+        rho == 0, cluster_size == 1 and treatment_loss == 0, since the peeking
+        simulator has none of those.
         """
-        if self.rho != 0.0:
-            return False
         if self.n_looks == 1:
             return True
-        return self.cluster_size == 1 and self.treatment_loss == 0.0
+        return self.rho == 0.0 and self.cluster_size == 1 and self.treatment_loss == 0.0
 
 
 def _solve_delta(n_per_arm: int, p0: float, power: float) -> float:
@@ -308,8 +307,8 @@ def run_grid(
     unrunnable = [s.scenario_id for s in scenarios if not s.runnable]
     if unrunnable:
         raise ValueError(
-            "cannot run scenarios with rho != 0, or n_looks > 1 with "
-            f"cluster_size != 1 or treatment_loss != 0: {unrunnable}"
+            "cannot run scenarios with n_looks > 1 unless rho == 0, "
+            f"cluster_size == 1 and treatment_loss == 0: {unrunnable}"
         )
 
     ran_ids: list[int] = []
@@ -361,6 +360,7 @@ def run_grid(
                         n_per_arm=s.n_per_arm,
                         cluster_size=s.cluster_size,
                         treatment_loss=s.treatment_loss,
+                        rho=s.rho,
                         seed=rng,
                     )
                     stopping_look = 1
