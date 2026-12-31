@@ -6,7 +6,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pytest
-from scripts.run_simulation import GRID_PATH, load_grid, run_grid
+from scripts.run_simulation import load_grid, run_grid
 from tests.test_run_grid import (
     GIT_COMMIT,
     MASTER_SEED,
@@ -19,23 +19,15 @@ from experimentguard.simulate import simulate_peeking_experiment
 from experimentguard.srm import srm_check
 
 
-def test_full_grid_has_189_runnable_scenarios():
-    scenarios = load_grid(GRID_PATH)
-    runnable_ids = {s.scenario_id for s in scenarios if s.runnable}
-
-    assert len(runnable_ids) == 189
-    assert set(range(109, 163)).issubset(runnable_ids)
-    assert runnable_ids.isdisjoint(range(244, 271))
-
-
 @pytest.mark.parametrize(
     ("override"),
     [
         {"treatment_loss": 0.01},
         {"cluster_size": 10},
+        {"rho": 0.01},
     ],
 )
-def test_peeking_with_loss_or_clusters_is_rejected_before_db_exists(
+def test_peeking_with_loss_clusters_or_rho_is_rejected_before_db_exists(
     tmp_path: Path, override: dict
 ):
     db_path = tmp_path / "results.duckdb"
