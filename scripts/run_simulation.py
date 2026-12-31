@@ -35,6 +35,9 @@ ALPHA = 0.05
 MASTER_SEED = 20261215
 N_REPS = 8_000
 
+# Keep False until Audit 3 passes, so --main-run cannot start early.
+MAIN_RUN_ENABLED = False
+
 # A trial run uses another seed and prints no rates.
 SMOKE_SEED = 1
 SMOKE_REPS = 5
@@ -55,18 +58,6 @@ class Scenario:
     treatment_loss: float
     n_looks: int
     rho: float
-
-    @property
-    def runnable(self) -> bool:
-        """True if this scenario can run on today's simulators.
-
-        Any scenario with n_looks == 1 can run. For n_looks > 1, requires
-        rho == 0, cluster_size == 1 and treatment_loss == 0, since the peeking
-        simulator has none of those.
-        """
-        if self.n_looks == 1:
-            return True
-        return self.rho == 0.0 and self.cluster_size == 1 and self.treatment_loss == 0.0
 
 
 def _solve_delta(n_per_arm: int, p0: float, power: float) -> float:
@@ -302,15 +293,7 @@ def run_grid(
     n_reps: int,
     git_commit: str,
 ) -> list[int]:
-    """Run all runnable scenarios not yet stored in db_path and return their ids."""
-    # 1. Reject any unrunnable scenario before opening the database.
-    unrunnable = [s.scenario_id for s in scenarios if not s.runnable]
-    if unrunnable:
-        raise ValueError(
-            "cannot run scenarios with n_looks > 1 unless rho == 0, "
-            f"cluster_size == 1 and treatment_loss == 0: {unrunnable}"
-        )
-
+    """Run all scenarios not yet stored in db_path and return their ids."""
     ran_ids: list[int] = []
     with duckdb.connect(str(db_path)) as con:
         # 2. Create the three tables if missing.
@@ -370,6 +353,9 @@ def run_grid(
                         relative_lift=s.relative_lift,
                         n_per_arm=s.n_per_arm,
                         n_looks=s.n_looks,
+                        cluster_size=s.cluster_size,
+                        treatment_loss=s.treatment_loss,
+                        rho=s.rho,
                         seed=rng,
                     )
                     exp = peeking_res.experiment
@@ -475,6 +461,8 @@ def smoke_run(db_path: Path | None = None) -> list[int]:
 
 def main_run() -> list[int]:
     """Run or resume the full grid with the plan's seed, from clean main."""
+    if not MAIN_RUN_ENABLED:
+        raise SystemExit("The main run is off until MAIN_RUN_ENABLED is True")
     commit = require_clean_main()
     scenarios = load_grid(GRID_PATH)
     ran = run_grid(

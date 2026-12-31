@@ -130,13 +130,3 @@ def test_grid_relative_lift_maps_back_to_theta():
     for s in load_grid(GRID_PATH):
         reconstructed = s.p0 * (1.0 + s.relative_lift) - s.p0
         assert reconstructed == pytest.approx(s.theta, abs=1e-12)
-
-
-def test_grid_has_243_runnable_scenarios():
-    scenarios = load_grid(GRID_PATH)
-    runnable = [s for s in scenarios if s.runnable]
-
-    assert len(runnable) == 243
-    corr_ids = [s.scenario_id for s in runnable if s.block == "correlation"]
-    assert corr_ids == list(range(163, 244))
-    assert not any(s.runnable for s in scenarios[243:])

@@ -72,6 +72,7 @@ def test_smoke_settings_use_smoke_seed_and_tiny_grid_leaving_db_path_untouched(
 def test_main_run_passes_expected_settings_and_all_270_scenarios(
     monkeypatch: pytest.MonkeyPatch,
 ):
+    monkeypatch.setattr(run_sim, "MAIN_RUN_ENABLED", True)
     captured: list[dict] = []
     fake_commit = "deadbeef1234567890"
 
@@ -112,6 +113,7 @@ def test_main_run_passes_expected_settings_and_all_270_scenarios(
 def test_main_run_stops_on_wrong_branch_or_dirty_tree(
     monkeypatch: pytest.MonkeyPatch, branch: str, status_output: str
 ):
+    monkeypatch.setattr(run_sim, "MAIN_RUN_ENABLED", True)
     called = False
 
     def fake_git(*args: str) -> str:
@@ -130,6 +132,27 @@ def test_main_run_stops_on_wrong_branch_or_dirty_tree(
     monkeypatch.setattr(run_sim, "run_grid", fake_run_grid)
 
     with pytest.raises(SystemExit):
+        run_sim.main_run()
+
+    assert called is False
+
+
+def test_main_run_is_off_by_default():
+    assert run_sim.MAIN_RUN_ENABLED is False
+
+
+def test_main_run_refuses_when_disabled(monkeypatch: pytest.MonkeyPatch):
+    called = False
+
+    def fake_run_grid(*args, **kwargs):
+        nonlocal called
+        called = True
+        return []
+
+    monkeypatch.setattr(run_sim, "MAIN_RUN_ENABLED", False)
+    monkeypatch.setattr(run_sim, "run_grid", fake_run_grid)
+
+    with pytest.raises(SystemExit, match="MAIN_RUN_ENABLED"):
         run_sim.main_run()
 
     assert called is False

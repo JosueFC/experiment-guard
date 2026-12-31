@@ -1375,3 +1375,10 @@ Real clicks, outside the window, as a share of the experiments tested:
   unchanged.
 - Next: connect it to the runner so all 270 scenarios are runnable, then the
   amendment giving the timing pilot its own seed.
+
+## All 270 scenarios in the runner (2026-12-31)
+
+- The runner passes cluster_size, treatment_loss and rho to the peeking
+  simulator, so all 270 scenarios run. Removed the runnable gate.
+- Added MAIN_RUN_ENABLED = False, so --main-run refuses until Audit 3 is done.
+- Next: the amendment giving the timing pilot its own seed, then the pilot.
