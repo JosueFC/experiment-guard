@@ -192,15 +192,29 @@ def simulate_peeking_experiment(
     relative_lift: float,
     n_per_arm: int,
     n_looks: int,
+    cluster_size: int = 1,
+    treatment_loss: float = 0.0,
+    rho: float = 0.0,
     seed: int | np.random.Generator | None = None,
 ) -> PeekingExperiment:
     """Simulate a two-arm experiment that is tested after each of several batches.
 
-    Users arrive in ``n_looks`` equal batches of ``2 * n_per_arm / n_looks``.
-    After each batch the unpooled z-test is run on the cumulative counts, and the
-    experiment stops at the first look with p < 0.05, or else at the last look
-    (docs/ademp.md, Amendment 10). A look with an empty arm or a non-finite
-    p-value does not stop it. There is no clustering or treatment loss.
+    Users arrive in ``n_looks`` equal batches of whole clusters. After each batch
+    the unpooled z-test is run on the cumulative counts, and the experiment stops
+    at the first look with p < 0.05, or else at the last look (docs/ademp.md,
+    Amendment 10). A look with an empty arm or a non-finite p-value does not stop
+    it.
+
+    Each look enrols ``c = 2 * n_per_arm / (cluster_size * n_looks)`` clusters,
+    each assigned to treatment independently with probability 0.5. When
+    ``rho > 0``, each cluster first draws its own conversion rate
+    ``q ~ Beta(p * (1 - rho) / rho, (1 - p) * (1 - rho) / rho)`` and then its
+    users convert as ``Binomial(cluster_size, q)``. When ``treatment_loss > 0``,
+    newly enrolled treatment non-converters are each lost with probability
+    ``treatment_loss / (1 - target_rate)``, without regard to cluster, so the
+    expected share of treatment users lost is ``treatment_loss``. This differs
+    from :func:`simulate_binary_experiment`, which draws the number lost from all
+    treatment users.
 
     Args:
         baseline_rate: Control conversion rate, strictly between 0 and 1.
@@ -208,23 +222,31 @@ def simulate_peeking_experiment(
             finite and greater than -1, with
             ``baseline_rate * (1 + relative_lift) <= 1``.
         n_per_arm: Planned users per arm, a positive integer.
-        n_looks: Number of looks, a positive integer that divides
-            ``2 * n_per_arm``.
+        n_looks: Number of looks, a positive integer.
+        cluster_size: Users per assignment cluster, a positive integer.
+            ``cluster_size * n_looks`` must divide ``2 * n_per_arm``.
+        treatment_loss: Expected share of treatment users lost, between 0 and 1.
+        rho: Intra-cluster correlation of conversions, at least 0 and below 1.
+            The default, 0, keeps users independent.
         seed: Seed or random generator passed to ``np.random.default_rng``.
-            Draw order, for each look in turn: treatment users, control
-            conversions, treatment conversions. All looks are drawn even after
-            an early stop. With ``n_looks=1`` the draws are those of
-            :func:`simulate_binary_experiment` without clusters or loss.
+            Draw order, for each look in turn: treatment clusters; control
+            conversions; treatment conversions (with ``rho > 0``, each arm's
+            cluster ``q`` values, then its conversions); and, only when
+            ``treatment_loss > 0``, lost treatment users. All looks are drawn
+            even after an early stop. With ``n_looks=1`` and no loss, the draws
+            are those of :func:`simulate_binary_experiment`.
 
     Returns:
         A frozen :class:`PeekingExperiment`: the cumulative counts at the
-        stopping look, that look's number (from 1), and the number of looks up
-        to it that had no finite p-value.
+        stopping look (without lost users), that look's number (from 1), and the
+        number of looks up to it that had no finite p-value.
 
     Raises:
-        ValueError: If ``baseline_rate``, ``relative_lift`` or the treatment rate
-            is out of range; if ``n_per_arm`` or ``n_looks`` is not a positive
-            integer; or if ``2 * n_per_arm`` is not divisible by ``n_looks``.
+        ValueError: If a rate, ``rho`` or ``treatment_loss`` is out of range; if
+            ``n_per_arm``, ``n_looks`` or ``cluster_size`` is not a positive
+            integer; if ``2 * n_per_arm`` is not divisible by
+            ``cluster_size * n_looks``; if ``rho > 0`` and the treatment rate is
+            1; or if the loss probability for non-converters would exceed 1.
     """
     # Written this way, NaN also fails the range check.
     if not 0 < baseline_rate < 1:
@@ -235,8 +257,19 @@ def simulate_peeking_experiment(
         )
     n = _check_positive_int("n_per_arm", n_per_arm)
     k = _check_positive_int("n_looks", n_looks)
-    if (2 * n) % k != 0:
-        raise ValueError(f"2 * n_per_arm ({2 * n}) must be divisible by n_looks ({k})")
+    m = _check_positive_int("cluster_size", cluster_size)
+    if (2 * n) % (m * k) != 0:
+        raise ValueError(
+            f"2 * n_per_arm ({2 * n}) must be divisible by "
+            f"cluster_size * n_looks ({m * k})"
+        )
+    if not 0 <= treatment_loss <= 1:
+        raise ValueError(
+            f"treatment_loss must be between 0 and 1, got {treatment_loss}"
+        )
+    # Written this way, NaN also fails the range check.
+    if not 0 <= rho < 1:
+        raise ValueError(f"rho must be at least 0 and below 1, got {rho}")
 
     target_rate = baseline_rate * (1 + relative_lift)
     if target_rate > 1:
@@ -244,9 +277,28 @@ def simulate_peeking_experiment(
             "target rate baseline_rate * (1 + relative_lift) must be at most 1, "
             f"got {target_rate}"
         )
+    if rho > 0 and target_rate >= 1:
+        raise ValueError(
+            f"target rate must be strictly below 1 when rho > 0, got {target_rate}"
+        )
+
+    p_loss_nonconv = 0.0
+    if treatment_loss > 0:
+        if target_rate >= 1:
+            raise ValueError(
+                "treatment_loss cannot be positive when target rate is 1 "
+                "(no non-converters to lose)"
+            )
+        p_loss_nonconv = treatment_loss / (1.0 - target_rate)
+        if p_loss_nonconv > 1:
+            raise ValueError(
+                "treatment_loss / (1 - target_rate) must be at most 1, "
+                f"got {p_loss_nonconv}"
+            )
 
     rng = np.random.default_rng(seed)
-    batch_size = (2 * n) // k
+    clusters_per_look = (2 * n) // (m * k)
+    conc = (1.0 - rho) / rho if rho > 0 else 0.0
 
     s_ctrl = n_ctrl = s_trt = n_trt = 0
     stopping_look = k
@@ -254,17 +306,40 @@ def simulate_peeking_experiment(
     stopped_exp: SimulatedExperiment | None = None
 
     for look in range(1, k + 1):
-        b_trt = int(rng.binomial(batch_size, 0.5))
-        b_ctrl = batch_size - b_trt
-        b_s_ctrl = int(rng.binomial(b_ctrl, baseline_rate))
-        b_s_trt = int(rng.binomial(b_trt, target_rate))
+        k_trt = int(rng.binomial(clusters_per_look, 0.5))
+        k_ctrl = clusters_per_look - k_trt
+        b_n_trt = k_trt * m
+        b_n_ctrl = k_ctrl * m
+
+        if rho == 0:
+            b_s_ctrl = int(rng.binomial(b_n_ctrl, baseline_rate))
+            b_s_trt = int(rng.binomial(b_n_trt, target_rate))
+        else:
+            q_ctrl = rng.beta(
+                baseline_rate * conc,
+                (1.0 - baseline_rate) * conc,
+                size=k_ctrl,
+            )
+            b_s_ctrl = int(rng.binomial(m, q_ctrl).sum())
+
+            q_trt = rng.beta(
+                target_rate * conc,
+                (1.0 - target_rate) * conc,
+                size=k_trt,
+            )
+            b_s_trt = int(rng.binomial(m, q_trt).sum())
+
+        if treatment_loss > 0:
+            non_converters = b_n_trt - b_s_trt
+            lost = int(rng.binomial(non_converters, p_loss_nonconv))
+            b_n_trt -= lost
 
         # Keep drawing after a stop, but leave the totals alone.
         if stopped_exp is not None:
             continue
 
-        n_ctrl += b_ctrl
-        n_trt += b_trt
+        n_ctrl += b_n_ctrl
+        n_trt += b_n_trt
         s_ctrl += b_s_ctrl
         s_trt += b_s_trt
 
