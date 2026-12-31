@@ -1,0 +1,92 @@
+"""ADEMP performance measures and Monte Carlo standard errors."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+ALPHA = 0.05
+
+
+@dataclass(frozen=True, slots=True)
+class Measure:
+    """One estimated performance measure and its Monte Carlo standard error."""
+
+    value: float
+    mcse: float
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisPerformance:
+    """Summary of an analysis method across replications of one scenario."""
+
+    n_sim: int
+    bias: Measure
+    empirical_se: Measure
+    coverage: Measure
+    rejection: Measure
+    n_nonfinite: int
+
+
+def summarize_analysis(
+    *,
+    theta: float,
+    estimate: Sequence[float],
+    standard_error: Sequence[float],
+    ci_lower: Sequence[float],
+    ci_upper: Sequence[float],
+    p_value: Sequence[float],
+) -> AnalysisPerformance:
+    """Compute bias, empirical SE, coverage, and rejection rate with MCSEs.
+
+    Every replication stays in ``n_sim``. One with a non-finite p-value never
+    rejects. One with a missing (non-finite) interval never covers. A zero
+    standard error counts as both, even when ``[0, 0]`` contains ``theta``.
+    ``n_nonfinite`` counts replications with either problem.
+    """
+    est = np.asarray(estimate, dtype=float)
+    se = np.asarray(standard_error, dtype=float)
+    lo = np.asarray(ci_lower, dtype=float)
+    hi = np.asarray(ci_upper, dtype=float)
+    pval = np.asarray(p_value, dtype=float)
+
+    n = est.size
+    if any(arr.shape != (n,) for arr in (se, lo, hi, pval)):
+        raise ValueError("all input sequences must have the same length")
+    if n < 2:
+        raise ValueError(f"need at least 2 replications, got {n}")
+    if not math.isfinite(theta):
+        raise ValueError(f"theta must be finite, got {theta}")
+    if not np.all(np.isfinite(est)):
+        raise ValueError("all estimates must be finite")
+
+    no_p_value = (se == 0.0) | ~np.isfinite(pval)
+    no_interval = (se == 0.0) | ~np.isfinite(lo) | ~np.isfinite(hi)
+    n_nonfinite = int(np.sum(no_p_value | no_interval))
+
+    mean_est = float(np.mean(est))
+    bias_val = mean_est - theta
+    emp_se_val = float(np.std(est, ddof=1))
+
+    bias_mcse = emp_se_val / math.sqrt(n)
+    emp_se_mcse = emp_se_val / math.sqrt(2.0 * (n - 1))
+
+    covers = ~no_interval & (lo <= theta) & (theta <= hi)
+    cov_val = float(np.mean(covers))
+    cov_mcse = math.sqrt(cov_val * (1.0 - cov_val) / n)
+
+    rejects = ~no_p_value & (pval < ALPHA)
+    rej_val = float(np.mean(rejects))
+    rej_mcse = math.sqrt(rej_val * (1.0 - rej_val) / n)
+
+    return AnalysisPerformance(
+        n_sim=n,
+        bias=Measure(value=bias_val, mcse=bias_mcse),
+        empirical_se=Measure(value=emp_se_val, mcse=emp_se_mcse),
+        coverage=Measure(value=cov_val, mcse=cov_mcse),
+        rejection=Measure(value=rej_val, mcse=rej_mcse),
+        n_nonfinite=n_nonfinite,
+    )
