@@ -1366,3 +1366,12 @@ Real clicks, outside the window, as a share of the experiments tested:
   scenarios are runnable. K > 1 with rho, loss or clusters is still rejected.
 - Moved the runnable count to one test file.
 - Next: the combined block (peeking, clusters, rho and loss together).
+
+## Combined block simulator (2026-12-30)
+
+- simulate_peeking_experiment takes cluster_size, treatment_loss and rho. Loss
+  comes from new treatment non-converters with probability
+  treatment_loss / (1 - p1), as in Amendment 10. With the defaults the draws are
+  unchanged.
+- Next: connect it to the runner so all 270 scenarios are runnable, then the
+  amendment giving the timing pilot its own seed.
