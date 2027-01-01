@@ -1,0 +1,205 @@
+"""Summarize the Plan 1 main study into data/derived/performance.csv.
+
+Run from the project root as a module:
+
+    uv run python -m scripts.summarize_simulation
+"""
+
+from __future__ import annotations
+
+import csv
+import math
+from pathlib import Path
+
+import duckdb
+import numpy as np
+from scripts.run_simulation import DB_PATH, MASTER_SEED, N_REPS, ROOT
+
+from experimentguard.performance import (
+    ALPHA,
+    Measure,
+    peeking_role,
+    srm_role,
+    summarize_analysis,
+    summarize_flags,
+)
+
+OUTPUT_PATH = ROOT / "data" / "derived" / "performance.csv"
+FIELDNAMES = [
+    "scenario_id",
+    "measure",
+    "role",
+    "value",
+    "mcse",
+    "n_sim",
+    "n_nonfinite",
+]
+
+
+def _summarize_p_values(p_values: list[float | None]) -> tuple[Measure, int]:
+    """Compute rejection rate (p < ALPHA) and non-finite count for p-values."""
+    arr = np.asarray(
+        [math.nan if v is None else float(v) for v in p_values], dtype=float
+    )
+    n = int(arr.size)
+    valid_mask = np.isfinite(arr)
+    n_nonfinite = int(np.sum(~valid_mask))
+    rejects = valid_mask & (arr < ALPHA)
+    rate = float(np.mean(rejects))
+    mcse = math.sqrt(rate * (1.0 - rate) / n)
+    return Measure(value=rate, mcse=mcse), n_nonfinite
+
+
+def _result(
+    scenario_id: int,
+    measure: str,
+    m: Measure,
+    n_sim: int,
+    role: str | None,
+    n_nonfinite: int,
+) -> dict:
+    """Build one output row."""
+    return {
+        "scenario_id": scenario_id,
+        "measure": measure,
+        "role": role,
+        "value": m.value,
+        "mcse": m.mcse,
+        "n_sim": n_sim,
+        "n_nonfinite": n_nonfinite,
+    }
+
+
+def check_main_run(
+    db_path: Path,
+    *,
+    master_seed: int = MASTER_SEED,
+    n_reps: int = N_REPS,
+    n_scenarios: int = 270,
+) -> None:
+    """Verify db_path matches the expected main-study metadata and scenario count."""
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        row = con.execute("select master_seed, n_reps from run_info").fetchone()
+        if row is None:
+            raise ValueError("run_info table is empty")
+        stored_seed, stored_n_reps = row
+        if stored_seed != master_seed:
+            raise ValueError(
+                f"master_seed mismatch: expected {master_seed}, got {stored_seed}"
+            )
+        if stored_n_reps != n_reps:
+            raise ValueError(f"n_reps mismatch: expected {n_reps}, got {stored_n_reps}")
+        stored_n_scenarios = con.execute("select count(*) from scenarios").fetchone()[0]
+        if stored_n_scenarios != n_scenarios:
+            raise ValueError(
+                f"n_scenarios mismatch: expected {n_scenarios}, "
+                f"got {stored_n_scenarios}"
+            )
+
+
+def summarize_database(db_path: Path) -> list[dict]:
+    """Compute ADEMP performance measures for every scenario in db_path."""
+    results: list[dict] = []
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        n_reps_row = con.execute("select n_reps from run_info").fetchone()
+        if n_reps_row is None:
+            raise ValueError("run_info table is empty")
+        expected_n_reps = int(n_reps_row[0])
+
+        scenarios = con.execute(
+            """
+            select scenario_id, block, theta, cluster_size, treatment_loss, n_looks
+            from scenarios
+            order by scenario_id
+            """
+        ).fetchall()
+
+        for (
+            scenario_id,
+            block,
+            theta,
+            cluster_size,
+            treatment_loss,
+            n_looks,
+        ) in scenarios:
+            rows = con.execute(
+                """
+                select estimate, standard_error, ci_lower, ci_upper, p_value,
+                       srm_flagged, peeking_flagged, pooled_p_value
+                from replications
+                where scenario_id = ?
+                order by rep
+                """,
+                [scenario_id],
+            ).fetchall()
+
+            if len(rows) != expected_n_reps:
+                raise ValueError(
+                    f"scenario {scenario_id}: expected {expected_n_reps} rows, "
+                    f"got {len(rows)}"
+                )
+
+            est = [r[0] for r in rows]
+            se = [r[1] for r in rows]
+            ci_lo = [r[2] for r in rows]
+            ci_hi = [r[3] for r in rows]
+            p_val = [r[4] for r in rows]
+            srm_flags = [r[5] for r in rows]
+            peek_flags = [r[6] for r in rows]
+            pooled_p_val = [r[7] for r in rows]
+
+            perf = summarize_analysis(
+                theta=theta,
+                estimate=est,
+                standard_error=se,
+                ci_lower=ci_lo,
+                ci_upper=ci_hi,
+                p_value=p_val,
+            )
+            rej_name = "type_i_error" if theta == 0.0 else "power"
+
+            measures = [
+                ("bias", perf.bias, None, 0),
+                ("empirical_se", perf.empirical_se, None, 0),
+                ("coverage", perf.coverage, None, 0),
+                (rej_name, perf.rejection, None, perf.n_nonfinite),
+                (
+                    "srm_rate",
+                    summarize_flags(srm_flags),
+                    srm_role(treatment_loss=treatment_loss, cluster_size=cluster_size),
+                    0,
+                ),
+                (
+                    "peeking_rate",
+                    summarize_flags(peek_flags),
+                    peeking_role(n_looks=n_looks),
+                    0,
+                ),
+            ]
+            if block == "core" and theta == 0.0:
+                pooled_m, pooled_nonfinite = _summarize_p_values(pooled_p_val)
+                measures.append(
+                    ("pooled_type_i_error", pooled_m, None, pooled_nonfinite)
+                )
+
+            results.extend(
+                _result(scenario_id, name, m, perf.n_sim, role, n_nonfinite)
+                for name, m, role, n_nonfinite in measures
+            )
+
+    return results
+
+
+def main() -> None:
+    """Validate the main-study database and write data/derived/performance.csv."""
+    check_main_run(DB_PATH)
+    rows = summarize_database(DB_PATH)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT_PATH.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()
