@@ -1415,3 +1415,15 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Tests replace `run_grid`, so no pilot has run and seed 20270101 has not been
   drawn from.
 - Next: Day 23, checking the simulator against known math.
+
+## Day 23: the simulator against known math (2027-01-01)
+
+- Compared the means and variances of the generated counts with theory, using
+  20,000 draws per setting, for the single-look simulator and one peeking batch.
+- Settings are outside the grid. No type I error, coverage, power or detection
+  rate was computed.
+- The counts agree with theory: cluster assignment, the design effect under
+  correlation, and loss that removes only treatment non-converters.
+- Not covered: the peeking stopping rule, which the replay tests check draw by
+  draw.
+- Next: Audit 3, before the pilot.
