@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -194,3 +195,107 @@ def test_cli_pilot_flag_calls_only_pilot(monkeypatch: pytest.MonkeyPatch):
         run_sim.main(["--pilot", "--smoke"])
     with pytest.raises(SystemExit):
         run_sim.main(["--pilot", "--main-run"])
+
+
+def test_pilot_run_prints_and_returns_time_if_final_delete_fails(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    calls = 0
+
+    def fake_remove(_path: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("file locked")
+
+    ticks = iter([100.0, 460.0])
+
+    def fake_run_grid(scenarios, **kwargs):
+        return list(range(1, 271))
+
+    monkeypatch.setattr(run_sim, "PILOT_RUN_ENABLED", True)
+    monkeypatch.setattr(run_sim, "_remove_db_and_wal", fake_remove)
+    monkeypatch.setattr(run_sim, "run_grid", fake_run_grid)
+    monkeypatch.setattr(run_sim.time, "perf_counter", lambda: next(ticks))
+
+    elapsed = run_sim.pilot_run()
+
+    assert elapsed == 360.0
+    out = capsys.readouterr().out
+    assert "360.00" in out
+    assert "could not delete" in out.lower()
+
+
+def test_pilot_run_preserves_run_grid_error_when_final_delete_also_fails(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    calls = 0
+
+    def fake_remove(_path: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("delete failed")
+
+    def fake_run_grid(scenarios, **kwargs):
+        raise RuntimeError("grid exploded")
+
+    monkeypatch.setattr(run_sim, "PILOT_RUN_ENABLED", True)
+    monkeypatch.setattr(run_sim, "_remove_db_and_wal", fake_remove)
+    monkeypatch.setattr(run_sim, "run_grid", fake_run_grid)
+
+    with pytest.raises(RuntimeError, match="grid exploded"):
+        run_sim.pilot_run()
+
+
+def test_pilot_run_never_calls_run_grid_when_first_delete_fails(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    called = False
+
+    def fake_remove(_path: Path) -> None:
+        raise OSError("cannot clear stale file")
+
+    def fake_run_grid(scenarios, **kwargs):
+        nonlocal called
+        called = True
+        return list(range(1, 271))
+
+    monkeypatch.setattr(run_sim, "PILOT_RUN_ENABLED", True)
+    monkeypatch.setattr(run_sim, "_remove_db_and_wal", fake_remove)
+    monkeypatch.setattr(run_sim, "run_grid", fake_run_grid)
+
+    with pytest.raises(OSError, match="cannot clear stale file"):
+        run_sim.pilot_run()
+
+    assert called is False
+
+
+def test_pilot_run_printout_includes_date_and_memory_reminder(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    def fake_run_grid(scenarios, **kwargs):
+        return list(range(1, 271))
+
+    monkeypatch.setattr(run_sim, "PILOT_RUN_ENABLED", True)
+    monkeypatch.setattr(run_sim, "run_grid", fake_run_grid)
+    monkeypatch.setattr(run_sim.platform, "processor", lambda: "FakeCPU 9000")
+
+    run_sim.pilot_run()
+
+    out = capsys.readouterr().out
+    assert "FakeCPU 9000" in out
+    assert date.today().isoformat() in out
+    assert "memory" in out.lower()
+
+
+def test_incomplete_pilot_prints_no_estimate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(run_sim, "PILOT_RUN_ENABLED", True)
+    monkeypatch.setattr(run_sim, "run_grid", lambda *args, **kwargs: [1, 2, 3])
+
+    with pytest.raises(SystemExit, match="incomplete"):
+        run_sim.pilot_run()
+
+    assert "Estimated" not in capsys.readouterr().out

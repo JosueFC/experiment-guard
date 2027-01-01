@@ -1462,3 +1462,16 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Changed from the review: the run uses its own clone instead of resetting
   `main`, and summary options for partial files wait until needed.
 - Next: fix the run guard and the pilot timing output (findings 1, 7 and 11).
+
+## Run guard and pilot timing (2027-01-01)
+
+- Fixed Audit 3 findings 1, 7 and 11.
+- Pilot and main runs now stop if the library was imported from outside this
+  checkout's `src`, if a file is marked assume-unchanged or skip-worktree, if
+  GitHub cannot be reached, or if the commit is not on GitHub's `main`.
+- A failed delete of the pilot file now warns and keeps the timing. An
+  incomplete pilot prints no estimate.
+- The pilot also prints the date and processor, and a reminder to record memory.
+- Tests use a temporary Git repository with a folder standing in for GitHub. No
+  pilot or main run.
+- Next: missing tests (findings 3 and 4).
