@@ -1450,3 +1450,15 @@ Real clicks, outside the window, as a share of the experiments tested:
   main study.
 - Tested on made-up rows only. No scenario results were computed or read.
 - Next: Audit 3.
+
+## Audit 3 and Amendment 14 (2027-01-01)
+
+- Audit 3 reviewed `366863c`: no critical findings and no simulator error, 6
+  important and 7 minor. Verdict: ready after listed fixes.
+- A sample of 7 surviving planted bugs was replanted and all survived.
+- Amendment 14 says how the main run is resumed, rerun and reported, and defines
+  "analysis code". A review by the same model as the auditor said to merge after
+  fixes, so it was not an independent second opinion.
+- Changed from the review: the run uses its own clone instead of resetting
+  `main`, and summary options for partial files wait until needed.
+- Next: fix the run guard and the pilot timing output (findings 1, 7 and 11).
