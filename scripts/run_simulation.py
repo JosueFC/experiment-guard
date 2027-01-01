@@ -10,6 +10,7 @@ import tempfile
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -19,6 +20,7 @@ import yaml
 from scipy.optimize import brentq
 from scipy.stats import norm
 
+import experimentguard
 from experimentguard.peeking import peeking_check
 from experimentguard.proportions import two_proportion_ztest
 from experimentguard.simulate import (
@@ -437,13 +439,51 @@ def _git(*args: str) -> str:
     return done.stdout.strip()
 
 
+def check_library_source() -> None:
+    """Stop unless experimentguard was imported from this checkout's src folder."""
+    src_dir = (ROOT / "src" / "experimentguard").resolve()
+    mod_file = Path(experimentguard.__file__ or "").resolve()
+    try:
+        mod_file.relative_to(src_dir)
+    except ValueError:
+        raise SystemExit(
+            f"experimentguard was imported from {mod_file}, "
+            f"not this checkout's src ({src_dir})"
+        ) from None
+
+
 def require_clean_main() -> str:
-    """Return the commit hash, or stop unless on main with nothing uncommitted."""
+    """Return the commit hash, or stop unless on clean, pushed main."""
+    check_library_source()
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != "main":
         raise SystemExit(f"This run must be on main, not {branch}")
     if _git("status", "--porcelain"):
         raise SystemExit("This run needs a clean tree; commit or stash first")
+
+    hidden = [
+        line
+        for line in _git("ls-files", "-v").splitlines()
+        if line and (line[0].islower() or line[0] == "S")
+    ]
+    if hidden:
+        raise SystemExit(
+            "Hidden edits detected (assume-unchanged or skip-worktree): "
+            f"{', '.join(hidden)}"
+        )
+
+    try:
+        _git("fetch", "origin", "main")
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(f"Could not fetch origin main from GitHub: {exc}") from exc
+
+    try:
+        _git("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            "HEAD is not an ancestor of origin/main; push this commit to GitHub first"
+        ) from exc
+
     return _git("rev-parse", "HEAD")
 
 
@@ -517,27 +557,32 @@ def pilot_run() -> float:
             n_reps=PILOT_REPS,
             git_commit=commit,
         )
-        t1 = time.perf_counter()
+        elapsed = time.perf_counter() - t0
     finally:
-        _remove_db_and_wal(PILOT_DB_PATH)
+        try:
+            _remove_db_and_wal(PILOT_DB_PATH)
+        except OSError as exc:
+            print(f"Warning: could not delete {PILOT_DB_PATH}: {exc}", flush=True)
 
     if len(ran) != len(scenarios):
         raise SystemExit(
             f"Pilot incomplete: {len(ran)} of {len(scenarios)} scenarios completed."
         )
 
-    elapsed = t1 - t0
     est_hours, split = pilot_estimate(elapsed)
+    print(f"Pilot date: {date.today().isoformat()}", flush=True)
     print(f"Pilot total time: {elapsed:.2f} s", flush=True)
     print(f"Estimated main run: {est_hours:.2f} h", flush=True)
     print(f"Split across processes: {split}", flush=True)
     print(f"Git commit: {commit}", flush=True)
     print(f"OS: {platform.platform()}", flush=True)
+    print(f"CPU: {platform.processor()}", flush=True)
     print(f"Logical cores: {os.cpu_count()}", flush=True)
     print(f"Python: {platform.python_version()}", flush=True)
     print(f"NumPy: {np.__version__}", flush=True)
     print(f"SciPy: {scipy.__version__}", flush=True)
     print(f"DuckDB: {duckdb.__version__}", flush=True)
+    print("Reminder: record system memory from PowerShell.", flush=True)
     return elapsed
 
 
