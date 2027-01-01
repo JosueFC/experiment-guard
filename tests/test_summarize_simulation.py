@@ -1,3 +1,4 @@
+import csv
 import math
 from dataclasses import replace
 from pathlib import Path
@@ -26,6 +27,7 @@ def _row(**changes) -> dict:
         "srm_flagged": False,
         "peeking_flagged": False,
         "pooled_p_value": None,
+        "nonfinite_looks": 0,
     }
     return row | changes
 
@@ -61,7 +63,7 @@ def _make_db(
                         r["peeking_flagged"],
                         r["pooled_p_value"],
                         1,
-                        0,
+                        r["nonfinite_looks"],
                     )
                     for rep, r in enumerate(rows, start=1)
                 ],
@@ -246,3 +248,148 @@ def test_main_refuses_a_database_that_is_not_the_main_study(
         summarize_sim.main()
 
     assert not output_path.exists()
+
+
+def test_core_null_pass_rule_and_other_rows(tmp_path: Path):
+    # Passing: type_i_error = 1/4 = 0.25 (passes), coverage = 3/4 = 0.75 (passes)
+    s_pass = _scenario(scenario_id=1, block="core", theta=0.0)
+    # Failing: type_i_error = 2/4 = 0.50 (fails), coverage = 2/4 = 0.50 (fails)
+    s_fail = _scenario(scenario_id=2, block="core", theta=0.0)
+
+    db_path = _make_db(
+        tmp_path / "core_null_pass.duckdb",
+        {
+            s_pass: [
+                _row(p_value=0.01, ci_lower=-0.01, ci_upper=0.03, pooled_p_value=0.5),
+                _row(p_value=0.5, ci_lower=-0.01, ci_upper=0.03, pooled_p_value=0.5),
+                _row(p_value=0.5, ci_lower=-0.01, ci_upper=0.03, pooled_p_value=0.5),
+                _row(p_value=0.5, ci_lower=0.02, ci_upper=0.04, pooled_p_value=0.5),
+            ],
+            s_fail: [
+                _row(p_value=0.01, ci_lower=-0.01, ci_upper=0.03, pooled_p_value=0.5),
+                _row(p_value=0.01, ci_lower=-0.01, ci_upper=0.03, pooled_p_value=0.5),
+                _row(p_value=0.5, ci_lower=0.02, ci_upper=0.04, pooled_p_value=0.5),
+                _row(p_value=0.5, ci_lower=0.02, ci_upper=0.04, pooled_p_value=0.5),
+            ],
+        },
+    )
+
+    out = summarize_database(db_path)
+    m_pass = _by_measure(out, scenario_id=1)
+    m_fail = _by_measure(out, scenario_id=2)
+
+    assert m_pass["type_i_error"]["passed"] is True
+    assert m_pass["coverage"]["passed"] is True
+    assert m_fail["type_i_error"]["passed"] is False
+    assert m_fail["coverage"]["passed"] is False
+
+    for name in (
+        "bias",
+        "empirical_se",
+        "srm_rate",
+        "peeking_rate",
+        "pooled_type_i_error",
+    ):
+        assert m_pass[name]["passed"] is None
+        assert m_fail[name]["passed"] is None
+
+
+def test_core_with_effect_coverage_has_verdict_and_power_is_none(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.02)
+    db_path = _make_db(
+        tmp_path / "core_effect_pass.duckdb",
+        {
+            s: [
+                _row(p_value=0.01, ci_lower=0.00, ci_upper=0.04),
+                _row(p_value=0.5, ci_lower=0.00, ci_upper=0.04),
+                _row(p_value=0.5, ci_lower=0.00, ci_upper=0.04),
+                _row(p_value=0.5, ci_lower=0.05, ci_upper=0.07),
+            ]
+        },
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+    assert measures["coverage"]["passed"] is True
+    assert measures["power"]["passed"] is None
+
+
+def test_non_core_null_has_none_for_every_passed(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="srm", theta=0.0, treatment_loss=0.01)
+    db_path = _make_db(
+        tmp_path / "non_core_null.duckdb",
+        {s: [_row(), _row(), _row(), _row()]},
+    )
+
+    rows = summarize_database(db_path)
+    assert rows
+    assert all(row["passed"] is None for row in rows)
+
+
+def test_nonfinite_looks_counts_repeat_on_every_row(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "looks.duckdb",
+        {
+            s: [
+                _row(nonfinite_looks=0),
+                _row(nonfinite_looks=2),
+                _row(nonfinite_looks=0),
+                _row(nonfinite_looks=1),
+            ]
+        },
+    )
+
+    rows = summarize_database(db_path)
+    assert rows
+    assert all(row["n_nonfinite_look_reps"] == 2 for row in rows)
+    assert all(row["n_nonfinite_looks"] == 3 for row in rows)
+
+
+def test_main_writes_csv_with_all_columns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "main.duckdb",
+        {s: [_row(pooled_p_value=0.5) for _ in range(4)]},
+    )
+    out_path = tmp_path / "performance.csv"
+
+    monkeypatch.setattr(summarize_sim, "check_main_run", lambda _path: None)
+    monkeypatch.setattr(summarize_sim, "DB_PATH", db_path)
+    monkeypatch.setattr(summarize_sim, "OUTPUT_PATH", out_path)
+
+    summarize_sim.main()
+
+    assert out_path.exists()
+    with out_path.open("r", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+
+    assert reader.fieldnames == [
+        "scenario_id",
+        "measure",
+        "role",
+        "value",
+        "mcse",
+        "n_sim",
+        "n_nonfinite",
+        "passed",
+        "n_nonfinite_look_reps",
+        "n_nonfinite_looks",
+    ]
+    assert len(rows) > 0
+
+
+def test_each_verdict_uses_its_own_z(tmp_path: Path):
+    # 33 of 400 replications reject and the same 33 intervals miss 0. Both rates
+    # are 0.0325 from nominal: inside 3.11 standard errors, outside 2.77.
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    rows = [_row(p_value=0.01, ci_lower=0.01) for _ in range(33)]
+    rows += [_row() for _ in range(367)]
+    db_path = _make_db(tmp_path / "z.duckdb", {s: rows}, n_reps=400)
+
+    measures = _by_measure(summarize_database(db_path))
+
+    assert measures["coverage"]["passed"] is True
+    assert measures["type_i_error"]["passed"] is False
