@@ -1439,3 +1439,14 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Written before any code that applies the rule, and before any pilot or main
   run.
 - Next: pass/fail verdicts and non-finite look counts in the summary script.
+
+## Pass rule and non-finite looks in the summary (2027-01-01)
+
+- Core cells now get a pass or fail verdict for coverage, and core null cells
+  for type I error too, following Amendment 13.
+- The summary reports, per scenario, how many replications had a non-finite
+  look and how many such looks there were.
+- Added a test that writes the CSV, so a missing column cannot surface after the
+  main study.
+- Tested on made-up rows only. No scenario results were computed or read.
+- Next: Audit 3.
