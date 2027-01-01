@@ -2,7 +2,7 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30, 2026-12-31 (twice) and 2027-01-01; see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30, 2026-12-31 (twice) and 2027-01-01 (twice); see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
@@ -14,8 +14,9 @@ before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
 [Amendment 9](#amendment-9--2026-12-29),
 [Amendment 10](#amendment-10--2026-12-30),
 [Amendment 11](#amendment-11--2026-12-31),
-[Amendment 12](#amendment-12--2026-12-31) and
-[Amendment 13](#amendment-13--2027-01-01).** The original text below is
+[Amendment 12](#amendment-12--2026-12-31),
+[Amendment 13](#amendment-13--2027-01-01) and
+[Amendment 14](#amendment-14--2027-01-01).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -417,6 +418,9 @@ not change any result because each scenario has its own random stream.
 
 > **Amended (Amendment 12, changes 1 to 8):** one timer around the whole run
 > replaces per-scenario times, and the pilot's conditions and reruns are fixed.
+>
+> **Amended (Amendment 14, changes 8 and 13):** reruns, pilots after the main run
+> has started, and split runs.
 
 ## Reproducibility and seeds
 
@@ -449,6 +453,9 @@ not change any result because each scenario has its own random stream.
 
 > **Extended (Amendment 11, change 1):** the timing pilot has its own master
 > seed, `20270101`.
+
+> **Extended (Amendment 14):** how the main run is resumed, rerun and reported,
+> and the one use of the main seed outside it.
 
 ## Amendments
 
@@ -1233,6 +1240,9 @@ ran no scenario and reported no performance rates.
    machine, the simulator, the analysis code or the storage code changes before the
    main run. Turning on the main run is not such a change.
 
+   > **Amended (Amendment 14, changes 13 and 14):** pilots after the main run has
+   > started, and what "analysis code" means.
+
 5. **Failed and repeated pilots.** A pilot is valid only if one call completes all
    270 scenarios. After any other outcome the pilot starts again from an empty file.
    A valid pilot is repeated only for a change named in change 4, and the latest
@@ -1310,3 +1320,108 @@ main run of scenarios 1–270.
 **Notes and status.** Pointer notes are added under "Performance measures" and
 Amendment 1, change 3. The status list at the top of this plan and the amendment
 count in the README are updated.
+
+### Amendment 14 — 2027-01-01
+
+**Reason.** Audit 3, an independent AI review of commit 366863c
+(docs/audits/ExperimentGuard-audit-3.md), found that the plan says what happens
+to an interrupted or repeated pilot but not to the main run, and that "analysis
+code" in Amendment 12, change 4, is unclear. An AI review of a draft of this
+amendment added further cases. This amendment settles them. It is made before
+any pilot or main run of scenarios 1–270.
+
+**Results seen before this amendment.** As listed in Amendments 11 to 13. The
+Audit 3 report states that it computed no performance rate and drew from no
+reserved seed. Its own checks used off-grid settings or made-up rows, and it ran
+the test suite, which runs some grid scenarios with seed 1. No test, smoke run
+or review since Amendment 13 has reported a performance rate for scenarios
+1–270. This amendment is made after the simulation, runner and summary code
+existed, including the code that applies Amendment 13.
+
+**Changes.**
+
+1. **Scope.** Changes 2 to 11 apply to anything that can alter a stored value:
+   the runner and its constants, `load_grid`, `config/grid.yaml`, the library
+   code they call and the locked package versions.
+
+2. **What a bug is.** A bug is code that fails with an error or does not do what
+   this plan says. An unexpected result, a failed pass rule or a slow run is not
+   a bug. A bug is shown by a test, using an unreserved seed, that fails before
+   the fix and passes after it. Every bug that could change a stored value is
+   fixed and leads to a full rerun, whichever way it moves the results.
+
+3. **Code change during or after the run.** A dated amendment is merged before
+   the new code runs. It says how the problem was found, what had been seen at
+   that moment and what changes. Between the two run commits, code that can alter
+   a stored value changes only as the amendment describes. Any other change of
+   method is reported as exploratory and does not replace the planned result.
+
+4. **Resuming.** A main run that stops is resumed into the same file, from the
+   same commit, on the same machine and with the same versions, without an
+   amendment. The run has its own clone. Until it completes or is abandoned,
+   nothing is edited, committed or pulled there; DEVLOG entries and amendments
+   are written in another clone. The run's commit must be on GitHub's main, but
+   need not be its newest commit.
+
+5. **Changed environment or damaged file.** Changed versions are restored before
+   resuming. An operating system update does not prevent a resume. If the machine
+   or the versions cannot be restored, or the file cannot be read, the run is
+   abandoned, a dated amendment says why, and changes 7 to 9 apply. The DEVLOG
+   notes the machine, the operating system and the Python, NumPy, SciPy and
+   DuckDB versions at every start and resume.
+
+6. **Run tags.** Before each new run, an annotated tag `simulation-main-run-N` is
+   pushed on its commit. N counts every run started, including abandoned ones. A
+   resume gets no new tag, and a run tag is never moved or deleted.
+
+7. **Old results are kept.** An earlier results file and any `.wal` file beside
+   it are renamed together, keeping their endings, and never deleted or
+   overwritten. A second copy is kept outside the project folder. The DEVLOG
+   records the name, git commit and SHA-256 of each.
+
+8. **Full rerun.** All 270 scenarios are rerun into an empty file, with the
+   master seed, stream layout and replications fixed in this plan.
+
+9. **Which results stand.** The latest complete run gives the study's results.
+   Every earlier run is reported beside it, whether or not anyone had seen it:
+   for each scenario it completed, every measure or verdict that differs is shown
+   with both values. On the same machine and versions, scenarios that the change
+   could not affect must match exactly. Any mismatch is explained.
+
+10. **No early reading.** No value in the replications table is read until all
+    270 scenarios are stored and the file's SHA-256 is in the DEVLOG. Results
+    count as seen once any person or AI assistant has been shown or told any
+    value from that table, or anything computed from it, including in an error
+    message. Running the summary script counts. Progress messages, row counts,
+    file sizes and the scenarios and run_info tables do not. In doubt, results
+    count as seen.
+
+11. **Reproducing a failure.** If a failure of the main run cannot be reproduced
+    otherwise, the failing replication may be regenerated with the main seed.
+    Only the error and its inputs are shown, nothing is stored, and the amendment
+    of change 3 says that this was done. This is the only use of the main seed
+    outside the main run.
+
+12. **Bugs in the summary code only.** These need no rerun. The code is fixed and
+    the summary is regenerated from the stored file. The earlier
+    `performance.csv` is committed first. Each version is reported with the
+    commit of the summary code and the SHA-256 of its results file. Every such
+    fix is recorded in the DEVLOG. If the earlier summary had been seen, a dated
+    amendment describes the fix and both versions are reported.
+
+13. **Pilots and split runs (amends Amendment 12, change 4).** Once the main run
+    has started, a code change needs no new pilot, but a new machine does. If the
+    run is split, these rules cover all its files together. A rerun replaces
+    every file, files from different commits are never combined, and a run that
+    started unsplit is not split later.
+
+14. **Analysis code (clarifies Amendment 12, change 4).** "Analysis code" means
+    `two_proportion_ztest`, `srm_check`, `peeking_check` and the code they call.
+
+15. **Published results and shared code.** A published result is corrected with a
+    dated note and is never silently replaced. The amendment of change 3 lists
+    every other result that uses the faulty code; each follows its own rules.
+
+**Notes and status.** Pointer notes are added under "Compute", "Reproducibility
+and seeds" and Amendment 12, change 4. The status list at the top of this plan
+and the amendment count in the README are updated.
