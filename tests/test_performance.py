@@ -6,7 +6,10 @@ import numpy as np
 import pytest
 
 from experimentguard.performance import (
+    COVERAGE_Z,
+    TYPE_I_Z,
     Measure,
+    passes_pass_rule,
     peeking_role,
     srm_role,
     summarize_analysis,
@@ -230,3 +233,26 @@ def test_srm_role_table(cluster_size: int, treatment_loss: float, expected_role:
 )
 def test_peeking_role_table(n_looks: int, expected_role: str):
     assert peeking_role(n_looks=n_looks) == expected_role
+
+
+@pytest.mark.parametrize(
+    ("n_hits", "nominal", "z", "expected"),
+    [
+        # Type I error (nominal=0.05, z=2.77) at n_sim=8,000
+        (347, 0.05, TYPE_I_Z, True),
+        (453, 0.05, TYPE_I_Z, True),
+        (346, 0.05, TYPE_I_Z, False),
+        (454, 0.05, TYPE_I_Z, False),
+        # Coverage (nominal=0.95, z=3.11) at n_sim=8,000
+        (7540, 0.95, COVERAGE_Z, True),
+        (7660, 0.95, COVERAGE_Z, True),
+        (7539, 0.95, COVERAGE_Z, False),
+        (7661, 0.95, COVERAGE_Z, False),
+    ],
+)
+def test_passes_pass_rule_exact_limits_at_8000(
+    n_hits: int, nominal: float, z: float, expected: bool
+):
+    assert (
+        passes_pass_rule(n_hits=n_hits, n_sim=8_000, nominal=nominal, z=z) is expected
+    )

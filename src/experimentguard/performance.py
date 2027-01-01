@@ -9,6 +9,9 @@ from dataclasses import dataclass
 import numpy as np
 
 ALPHA = 0.05
+# Null-calibration pass rule, core block (Amendment 1, change 3; Amendment 13).
+TYPE_I_Z = 2.77
+COVERAGE_Z = 3.11
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +32,13 @@ class AnalysisPerformance:
     coverage: Measure
     rejection: Measure
     n_nonfinite: int
+
+
+def passes_pass_rule(*, n_hits: int, n_sim: int, nominal: float, z: float) -> bool:
+    """Return True if n_hits / n_sim lies within z nominal SEs of nominal."""
+    se = math.sqrt(nominal * (1.0 - nominal) / n_sim)
+    rate = n_hits / n_sim
+    return abs(rate - nominal) <= z * se
 
 
 def summarize_analysis(

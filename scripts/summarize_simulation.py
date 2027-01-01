@@ -17,7 +17,10 @@ from scripts.run_simulation import DB_PATH, MASTER_SEED, N_REPS, ROOT
 
 from experimentguard.performance import (
     ALPHA,
+    COVERAGE_Z,
+    TYPE_I_Z,
     Measure,
+    passes_pass_rule,
     peeking_role,
     srm_role,
     summarize_analysis,
@@ -33,6 +36,9 @@ FIELDNAMES = [
     "mcse",
     "n_sim",
     "n_nonfinite",
+    "passed",
+    "n_nonfinite_look_reps",
+    "n_nonfinite_looks",
 ]
 
 
@@ -57,6 +63,9 @@ def _result(
     n_sim: int,
     role: str | None,
     n_nonfinite: int,
+    passed: bool | None,
+    n_nonfinite_look_reps: int,
+    n_nonfinite_looks: int,
 ) -> dict:
     """Build one output row."""
     return {
@@ -67,6 +76,9 @@ def _result(
         "mcse": m.mcse,
         "n_sim": n_sim,
         "n_nonfinite": n_nonfinite,
+        "passed": passed,
+        "n_nonfinite_look_reps": n_nonfinite_look_reps,
+        "n_nonfinite_looks": n_nonfinite_looks,
     }
 
 
@@ -125,7 +137,8 @@ def summarize_database(db_path: Path) -> list[dict]:
             rows = con.execute(
                 """
                 select estimate, standard_error, ci_lower, ci_upper, p_value,
-                       srm_flagged, peeking_flagged, pooled_p_value
+                       srm_flagged, peeking_flagged, pooled_p_value,
+                       nonfinite_looks
                 from replications
                 where scenario_id = ?
                 order by rep
@@ -158,33 +171,67 @@ def summarize_database(db_path: Path) -> list[dict]:
             )
             rej_name = "type_i_error" if theta == 0.0 else "power"
 
+            look_counts = [r[8] for r in rows]
+            n_look_reps = sum(1 for c in look_counts if c > 0)
+            n_looks_nonfinite = sum(look_counts)
+
+            # Verdicts exist only in the core block (Amendment 13).
+            cov_passed: bool | None = None
+            rej_passed: bool | None = None
+            if block == "core":
+                cov_passed = passes_pass_rule(
+                    n_hits=round(perf.coverage.value * perf.n_sim),
+                    n_sim=perf.n_sim,
+                    nominal=0.95,
+                    z=COVERAGE_Z,
+                )
+                if theta == 0.0:
+                    rej_passed = passes_pass_rule(
+                        n_hits=round(perf.rejection.value * perf.n_sim),
+                        n_sim=perf.n_sim,
+                        nominal=ALPHA,
+                        z=TYPE_I_Z,
+                    )
+
             measures = [
-                ("bias", perf.bias, None, 0),
-                ("empirical_se", perf.empirical_se, None, 0),
-                ("coverage", perf.coverage, None, 0),
-                (rej_name, perf.rejection, None, perf.n_nonfinite),
+                ("bias", perf.bias, None, 0, None),
+                ("empirical_se", perf.empirical_se, None, 0, None),
+                ("coverage", perf.coverage, None, 0, cov_passed),
+                (rej_name, perf.rejection, None, perf.n_nonfinite, rej_passed),
                 (
                     "srm_rate",
                     summarize_flags(srm_flags),
                     srm_role(treatment_loss=treatment_loss, cluster_size=cluster_size),
                     0,
+                    None,
                 ),
                 (
                     "peeking_rate",
                     summarize_flags(peek_flags),
                     peeking_role(n_looks=n_looks),
                     0,
+                    None,
                 ),
             ]
             if block == "core" and theta == 0.0:
                 pooled_m, pooled_nonfinite = _summarize_p_values(pooled_p_val)
                 measures.append(
-                    ("pooled_type_i_error", pooled_m, None, pooled_nonfinite)
+                    ("pooled_type_i_error", pooled_m, None, pooled_nonfinite, None)
                 )
 
             results.extend(
-                _result(scenario_id, name, m, perf.n_sim, role, n_nonfinite)
-                for name, m, role, n_nonfinite in measures
+                _result(
+                    scenario_id,
+                    name,
+                    m,
+                    perf.n_sim,
+                    role,
+                    n_nonfinite,
+                    passed,
+                    n_look_reps,
+                    n_looks_nonfinite,
+                )
+                for name, m, role, n_nonfinite, passed in measures
             )
 
     return results
