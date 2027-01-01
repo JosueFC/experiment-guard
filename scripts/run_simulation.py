@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import subprocess
 import tempfile
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +39,11 @@ N_REPS = 8_000
 
 # Keep False until Audit 3 passes, so --main-run cannot start early.
 MAIN_RUN_ENABLED = False
+
+PILOT_SEED = 20270101
+PILOT_REPS = 100
+PILOT_DB_PATH = ROOT / "data" / "derived" / "simulation_pilot.duckdb"
+PILOT_RUN_ENABLED = False
 
 # A trial run uses another seed and prints no rates.
 SMOKE_SEED = 1
@@ -434,9 +441,9 @@ def require_clean_main() -> str:
     """Return the commit hash, or stop unless on main with nothing uncommitted."""
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != "main":
-        raise SystemExit(f"The main run must be on main, not {branch}")
+        raise SystemExit(f"This run must be on main, not {branch}")
     if _git("status", "--porcelain"):
-        raise SystemExit("The main run needs a clean tree; commit or stash first")
+        raise SystemExit("This run needs a clean tree; commit or stash first")
     return _git("rev-parse", "HEAD")
 
 
@@ -477,6 +484,63 @@ def main_run() -> list[int]:
     return ran
 
 
+def _remove_db_and_wal(db_path: Path) -> None:
+    wal_path = db_path.with_name(f"{db_path.name}.wal")
+    db_path.unlink(missing_ok=True)
+    wal_path.unlink(missing_ok=True)
+
+
+def pilot_estimate(total_seconds: float) -> tuple[float, bool]:
+    """Extrapolate pilot wall time to the 8,000-rep main study.
+
+    Returns ``(estimated_hours, split)`` where ``split`` is ``True`` only when
+    the estimate strictly exceeds 24 hours.
+    """
+    hours = total_seconds * (N_REPS / PILOT_REPS) / 3600.0
+    return hours, hours > 24.0
+
+
+def pilot_run() -> float:
+    """Time all 270 scenarios at 100 reps, delete results unread, return seconds."""
+    if not PILOT_RUN_ENABLED:
+        raise SystemExit("pilot run is disabled until PILOT_RUN_ENABLED = True.")
+    commit = require_clean_main()
+    scenarios = load_grid(GRID_PATH)
+    _remove_db_and_wal(PILOT_DB_PATH)
+
+    t0 = time.perf_counter()
+    try:
+        ran = run_grid(
+            scenarios,
+            db_path=PILOT_DB_PATH,
+            master_seed=PILOT_SEED,
+            n_reps=PILOT_REPS,
+            git_commit=commit,
+        )
+        t1 = time.perf_counter()
+    finally:
+        _remove_db_and_wal(PILOT_DB_PATH)
+
+    if len(ran) != len(scenarios):
+        raise SystemExit(
+            f"Pilot incomplete: {len(ran)} of {len(scenarios)} scenarios completed."
+        )
+
+    elapsed = t1 - t0
+    est_hours, split = pilot_estimate(elapsed)
+    print(f"Pilot total time: {elapsed:.2f} s", flush=True)
+    print(f"Estimated main run: {est_hours:.2f} h", flush=True)
+    print(f"Split across processes: {split}", flush=True)
+    print(f"Git commit: {commit}", flush=True)
+    print(f"OS: {platform.platform()}", flush=True)
+    print(f"Logical cores: {os.cpu_count()}", flush=True)
+    print(f"Python: {platform.python_version()}", flush=True)
+    print(f"NumPy: {np.__version__}", flush=True)
+    print(f"SciPy: {scipy.__version__}", flush=True)
+    print(f"DuckDB: {duckdb.__version__}", flush=True)
+    return elapsed
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -488,9 +552,16 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="run or resume the plan's seed, from clean main",
     )
+    mode.add_argument(
+        "--pilot",
+        action="store_true",
+        help="time all 270 scenarios at 100 reps and delete results unread",
+    )
     args = parser.parse_args(argv)
     if args.smoke:
         smoke_run()
+    elif args.pilot:
+        pilot_run()
     else:
         main_run()
 
