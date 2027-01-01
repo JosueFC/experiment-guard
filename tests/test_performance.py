@@ -2,9 +2,16 @@
 
 import math
 
+import numpy as np
 import pytest
 
-from experimentguard.performance import Measure, summarize_analysis
+from experimentguard.performance import (
+    Measure,
+    peeking_role,
+    srm_role,
+    summarize_analysis,
+    summarize_flags,
+)
 
 
 def test_hand_example_four_rows():
@@ -151,3 +158,75 @@ def test_infinite_interval_counts_as_missing():
 def test_bad_input_raises_value_error(kwargs: dict):
     with pytest.raises(ValueError):
         summarize_analysis(**kwargs)
+
+
+def test_summarize_flags_hand_rate():
+    result = summarize_flags([False, True, False, False])
+
+    assert result.value == pytest.approx(0.25)
+    assert result.mcse == pytest.approx(math.sqrt(3 / 64))
+
+
+@pytest.mark.parametrize(
+    ("flagged", "expected_value"),
+    [
+        ([False, False, False], 0.0),
+        ([True, True, True], 1.0),
+    ],
+)
+def test_summarize_flags_extremes(flagged: list[bool], expected_value: float):
+    result = summarize_flags(flagged)
+
+    assert result.value == expected_value
+    assert result.mcse == 0.0
+
+
+def test_summarize_flags_accepts_numpy_bool_array():
+    arr = np.array([True, False, False, False], dtype=bool)
+    result = summarize_flags(arr)
+
+    assert result.value == pytest.approx(0.25)
+    assert result.mcse == pytest.approx(math.sqrt(3 / 64))
+
+
+@pytest.mark.parametrize(
+    "bad_input",
+    [
+        [],
+        [True, None],
+        [0.5, 1.0],
+        np.array([[True, False], [False, True]], dtype=bool),
+        np.array([], dtype=bool),
+    ],
+)
+def test_summarize_flags_bad_input_raises_value_error(bad_input):
+    with pytest.raises(ValueError):
+        summarize_flags(bad_input)
+
+
+@pytest.mark.parametrize(
+    ("cluster_size", "treatment_loss", "expected_role"),
+    [
+        (1, 0.0, "false_alarm"),
+        (1, 0.01, "detection"),
+        (10, 0.0, "firing"),
+        (10, 0.01, "firing"),
+    ],
+)
+def test_srm_role_table(cluster_size: int, treatment_loss: float, expected_role: str):
+    assert (
+        srm_role(treatment_loss=treatment_loss, cluster_size=cluster_size)
+        == expected_role
+    )
+
+
+@pytest.mark.parametrize(
+    ("n_looks", "expected_role"),
+    [
+        (1, "false_alarm"),
+        (5, "detection"),
+        (20, "detection"),
+    ],
+)
+def test_peeking_role_table(n_looks: int, expected_role: str):
+    assert peeking_role(n_looks=n_looks) == expected_role

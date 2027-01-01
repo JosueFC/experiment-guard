@@ -90,3 +90,47 @@ def summarize_analysis(
         rejection=Measure(value=rej_val, mcse=rej_mcse),
         n_nonfinite=n_nonfinite,
     )
+
+
+def summarize_flags(flagged: Sequence[bool] | np.ndarray) -> Measure:
+    """Compute the proportion of flagged replications and its MCSE.
+
+    Accepts only boolean values so missing values (``None``) or floats fail
+    loudly instead of coercing silently.
+    """
+    arr = np.asarray(flagged)
+    if arr.ndim != 1:
+        raise ValueError(f"flagged must be 1-D, got shape {arr.shape}")
+    if arr.size == 0:
+        raise ValueError("flagged must not be empty")
+    if arr.dtype != np.bool_:
+        raise ValueError(f"flagged must contain only booleans, got dtype {arr.dtype}")
+
+    n = int(arr.size)
+    rate = float(np.mean(arr))
+    mcse = math.sqrt(rate * (1.0 - rate) / n)
+    return Measure(value=rate, mcse=mcse)
+
+
+def srm_role(*, treatment_loss: float, cluster_size: int) -> str:
+    """Return the interpretation role of the SRM flag for a scenario.
+
+    With ``cluster_size > 1``, clumping alone inflates the SRM rate so it is
+    reported as ``"firing"`` regardless of ``treatment_loss``.
+    """
+    if cluster_size > 1:
+        return "firing"
+    if treatment_loss > 0:
+        return "detection"
+    return "false_alarm"
+
+
+def peeking_role(*, n_looks: int) -> str:
+    """Return the interpretation role of the peeking flag for a scenario.
+
+    The peeking check reads the planned ``n_looks`` directly, so its rate is
+    0 or 1 by construction.
+    """
+    if n_looks > 1:
+        return "detection"
+    return "false_alarm"
