@@ -1404,3 +1404,14 @@ Real clicks, outside the window, as a share of the experiments tested:
   study's database.
 - Tested on made-up rows only. No scenario results were computed or read.
 - Next: pilot mode in the runner (Amendment 12).
+
+## Pilot mode in the runner (2027-01-01)
+
+- Added `--pilot` to `run_simulation.py`, following Amendments 11 and 12: one
+  timer around one `run_grid` call, all 270 scenarios at 100 reps.
+- The pilot file and its `.wal` are deleted before and after every attempt,
+  without being queried. A run that does not return all 270 is rejected.
+- `PILOT_RUN_ENABLED` is False until Audit 3 passes.
+- Tests replace `run_grid`, so no pilot has run and seed 20270101 has not been
+  drawn from.
+- Next: Day 23, checking the simulator against known math.
