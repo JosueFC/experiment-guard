@@ -2,7 +2,7 @@
 
 **Status:** plan only. Written on 2026-12-15, before any simulation code exists and
 before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
-2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30 and 2026-12-31 (twice); see
+2026-12-25, 2026-12-26 (twice), 2026-12-27, 2026-12-28, 2026-12-29 (twice), 2026-12-30, 2026-12-31 (twice) and 2027-01-01; see
 [Amendment 1](#amendment-1--2026-12-21),
 [Amendment 2](#amendment-2--2026-12-23),
 [Amendment 3](#amendment-3--2026-12-25),
@@ -13,8 +13,9 @@ before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
 [Amendment 8](#amendment-8--2026-12-29),
 [Amendment 9](#amendment-9--2026-12-29),
 [Amendment 10](#amendment-10--2026-12-30),
-[Amendment 11](#amendment-11--2026-12-31) and
-[Amendment 12](#amendment-12--2026-12-31).** The original text below is
+[Amendment 11](#amendment-11--2026-12-31),
+[Amendment 12](#amendment-12--2026-12-31) and
+[Amendment 13](#amendment-13--2027-01-01).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -303,6 +304,9 @@ Every reported performance value will carry its MCSE.
 > **Amended (Amendment 10, changes 7 and 8):** how SRM rates are reported with
 > K > 1, and what is stored about non-finite analyses.
 
+> **Amended (Amendment 13):** which MCSE the null-calibration pass rule uses,
+> and its limits as counts.
+
 ## Number of replications per scenario
 
 ### Formulas
@@ -510,6 +514,9 @@ No other performance results have been seen.
    0.95, adjusted for the 27 core cells (z = 3.11). Every cell is reported
    whether it passes or not. A cell that fails is reported as a finding about
    the method, not taken as evidence of a code error.
+
+   > **Settled (Amendment 13):** the MCSE is taken at the nominal level, and
+   > the limits are whole counts.
 
 4. **Aim 4 removed (finding 4).** Alpha spending and cluster-robust (CR1)
    standard errors are out of scope for the project, so both rows are removed
@@ -1250,3 +1257,56 @@ ran no scenario and reported no performance rates.
 **Notes and status.** Pointer notes are added under "Pre-registration and
 amendments" and "Compute", and in Amendment 11. The status list at the top of this
 plan and the amendment count in the README are updated.
+
+### Amendment 13 — 2027-01-01
+
+**Reason.** Amendment 1, change 3, sets a pass rule in units of the Monte Carlo
+standard error (MCSE) without saying whether the MCSE is taken at the nominal
+level or at the estimate, and the two can disagree near a limit. The plan points
+both ways: the Performance measures table takes the MCSE at the estimate, while
+the table of achieved MCSEs quotes it at the nominal level. This amendment takes
+the nominal level, because the rule asks whether a result is compatible with a
+true rate of exactly 0.05 or 0.95, and because this fixes the limits in advance.
+The coverage rule of the second plan (docs/ademp2.md) already does the same.
+Compared with the estimate, the nominal level is stricter on type I error above
+0.05 and on coverage below 0.95, and slightly more lenient in the other
+direction.
+
+**Results seen before this amendment.** As listed in Amendments 11 and 12. These
+include the count-only block, whose null cells were judged by a similar rule. No
+test, smoke run or review since Amendment 12 has reported a performance rate for
+scenarios 1–270. This amendment is made after simulation, runner and analysis
+code existed, before any code that applies this rule, and before any pilot or
+main run of scenarios 1–270.
+
+**Changes.**
+
+1. **MCSE in the pass rule (settles Amendment 1, change 3).** The MCSE is taken
+   at the nominal level: √(0.05 × 0.95 / n_sim). z is exactly 2.77 or 3.11, as
+   written in Amendment 1, and the MCSE is not rounded. At n_sim = 8,000 it is
+   0.0024367 for both measures. A core null cell passes if 347 to 453 of its
+   8,000 replications reject H₀ (limits 0.04325 and 0.05675). A core cell's
+   coverage passes if 7,540 to 7,660 of its 8,000 intervals contain θ (limits
+   0.94242 and 0.95758). The counts decide; the limits are rounded for display.
+
+2. **Denominator.** n_sim is all 8,000 replications. Those with a non-finite
+   analysis stay in it and count as no rejection and as not covering θ
+   (Amendment 1, change 8).
+
+3. **Two verdicts in null cells.** The type I error and coverage rules give
+   separate verdicts, and both are reported. In a null cell they use the same
+   information with different limits, so they can disagree.
+
+4. **Scope.** This rule applies to the naive analysis in the core block
+   (Amendment 1, changes 3 and 5). The pooled z-test's type I error is reported
+   with its MCSE and has no pass or fail verdict. The MCSE reported beside every
+   estimate is still computed as in the Performance measures table.
+
+5. **The count-only rule.** The pass rule of Amendment 2, change 3, has the same
+   gap. The frozen count-only run took the MCSE at the nominal level, and both
+   checks pass both null cells under either reading. This amendment does not
+   change that rule or its result.
+
+**Notes and status.** Pointer notes are added under "Performance measures" and
+Amendment 1, change 3. The status list at the top of this plan and the amendment
+count in the README are updated.

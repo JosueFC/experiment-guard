@@ -1427,3 +1427,15 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Not covered: the peeking stopping rule, which the replay tests check draw by
   draw.
 - Next: Audit 3, before the pilot.
+
+## Amendment 13: the MCSE in the pass rule (2027-01-01)
+
+- Amendment 1 did not say which MCSE its pass rule uses. It now uses the
+  nominal level: 347 to 453 rejections for type I error and 7,540 to 7,660
+  covering intervals for coverage, out of 8,000.
+- An AI review in another chat said to merge after fixes: state z and the
+  counts, say that the plan points both ways, cover the count-only rule and
+  add pointer notes. All were made.
+- Written before any code that applies the rule, and before any pilot or main
+  run.
+- Next: pass/fail verdicts and non-finite look counts in the summary script.
