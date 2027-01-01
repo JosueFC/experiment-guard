@@ -1390,3 +1390,17 @@ Real clicks, outside the window, as a share of the experiments tested:
   per scenario would hint at early stopping, and that interrupted pilots were not
   covered. Amendment 12 fixes these before any pilot code or run.
 - Next: the pilot mode in the runner, then the pilot.
+
+## Day 22: performance measures (2026-12-31)
+
+- Added `performance.py`: bias, empirical SE, coverage, rejection rate and
+  check-flag rates, each with its Monte Carlo standard error.
+- A non-finite p-value never rejects; a missing interval never covers; a zero
+  standard error counts as both.
+- SRM flags are labelled false alarm, detection or firing rate by cluster size
+  and loss. Peeking flags are 0 or 1 by construction.
+- Added `scripts/summarize_simulation.py`. The pooled z-test is reported only
+  for type I error in the core block. The command line accepts only the main
+  study's database.
+- Tested on made-up rows only. No scenario results were computed or read.
+- Next: pilot mode in the runner (Amendment 12).

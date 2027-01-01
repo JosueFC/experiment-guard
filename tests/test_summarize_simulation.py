@@ -1,0 +1,248 @@
+import math
+from dataclasses import replace
+from pathlib import Path
+
+import duckdb
+import pytest
+import scripts.run_simulation as run_sim
+import scripts.summarize_simulation as summarize_sim
+from scripts.run_simulation import Scenario, load_grid
+from scripts.summarize_simulation import check_main_run, summarize_database
+from tests.test_run_grid import GIT_COMMIT, TINY_GRID_PATH
+
+
+def _scenario(scenario_id: int = 1, **changes) -> Scenario:
+    base = load_grid(TINY_GRID_PATH)[0]
+    return replace(base, scenario_id=scenario_id, **changes)
+
+
+def _row(**changes) -> dict:
+    row = {
+        "estimate": 0.01,
+        "standard_error": 0.01,
+        "ci_lower": -0.01,
+        "ci_upper": 0.03,
+        "p_value": 0.5,
+        "srm_flagged": False,
+        "peeking_flagged": False,
+        "pooled_p_value": None,
+    }
+    return row | changes
+
+
+def _make_db(
+    db_path: Path, data: dict[Scenario, list[dict]], *, n_reps: int = 4
+) -> Path:
+    """Write made-up rows with the runner's own schema. Nothing is simulated."""
+    with duckdb.connect(str(db_path)) as con:
+        run_sim._init_db(con)
+        run_sim._check_or_store_run_info(
+            con, master_seed=1, n_reps=n_reps, git_commit=GIT_COMMIT
+        )
+        for scenario, rows in data.items():
+            run_sim._insert_scenario(con, scenario)
+            run_sim._insert_replications(
+                con,
+                [
+                    (
+                        scenario.scenario_id,
+                        rep,
+                        200,
+                        1000,
+                        210,
+                        1000,
+                        r["estimate"],
+                        r["standard_error"],
+                        r["ci_lower"],
+                        r["ci_upper"],
+                        r["p_value"],
+                        0.5,
+                        r["srm_flagged"],
+                        r["peeking_flagged"],
+                        r["pooled_p_value"],
+                        1,
+                        0,
+                    )
+                    for rep, r in enumerate(rows, start=1)
+                ],
+            )
+    return db_path
+
+
+def _by_measure(rows: list[dict], scenario_id: int = 1) -> dict[str, dict]:
+    return {row["measure"]: row for row in rows if row["scenario_id"] == scenario_id}
+
+
+def test_core_null_scenario(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "core_null.duckdb",
+        {
+            s: [
+                _row(p_value=0.5, pooled_p_value=0.01),
+                _row(p_value=0.01, pooled_p_value=0.01, srm_flagged=True),
+                _row(p_value=0.5, pooled_p_value=0.05),
+                _row(p_value=math.nan, pooled_p_value=math.nan),
+            ]
+        },
+    )
+
+    out = summarize_database(db_path)
+    measures = _by_measure(out, scenario_id=1)
+
+    assert "type_i_error" in measures
+    assert "power" not in measures
+    assert measures["type_i_error"]["value"] == pytest.approx(0.25)
+    assert measures["type_i_error"]["mcse"] == pytest.approx(math.sqrt(3 / 64))
+    assert measures["type_i_error"]["n_nonfinite"] == 1
+    assert measures["type_i_error"]["role"] is None
+    assert measures["coverage"]["value"] == pytest.approx(1.0)
+
+    assert measures["srm_rate"]["value"] == pytest.approx(0.25)
+    assert measures["srm_rate"]["role"] == "false_alarm"
+
+    assert measures["peeking_rate"]["value"] == pytest.approx(0.0)
+    assert measures["peeking_rate"]["role"] == "false_alarm"
+
+    assert "pooled_type_i_error" in measures
+    assert measures["pooled_type_i_error"]["value"] == pytest.approx(0.5)
+    assert measures["pooled_type_i_error"]["n_nonfinite"] == 1
+    assert measures["pooled_type_i_error"]["role"] is None
+
+
+def test_core_with_effect_has_power_and_no_pooled_row(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.02)
+    db_path = _make_db(
+        tmp_path / "core_effect.duckdb",
+        {
+            s: [
+                _row(p_value=0.01),
+                _row(p_value=0.5),
+                _row(p_value=0.5),
+                _row(p_value=0.5),
+            ]
+        },
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+
+    assert "power" in measures
+    assert "type_i_error" not in measures
+    assert "pooled_type_i_error" not in measures
+    assert measures["power"]["value"] == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize(
+    ("scenario_kwargs", "flag_key", "rate_measure"),
+    [
+        (
+            {"block": "srm", "theta": 0.0, "treatment_loss": 0.01},
+            "srm_flagged",
+            "srm_rate",
+        ),
+        (
+            {"block": "peeking", "theta": 0.0, "n_looks": 5},
+            "peeking_flagged",
+            "peeking_rate",
+        ),
+    ],
+)
+def test_failure_blocks_report_detection_and_no_pooled_row(
+    tmp_path: Path, scenario_kwargs: dict, flag_key: str, rate_measure: str
+):
+    s = _scenario(scenario_id=1, **scenario_kwargs)
+    db_path = _make_db(
+        tmp_path / "failure.duckdb",
+        {
+            s: [
+                _row(**{flag_key: True}),
+                _row(**{flag_key: True}),
+                _row(**{flag_key: False}),
+                _row(**{flag_key: False}),
+            ]
+        },
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+
+    assert "pooled_type_i_error" not in measures
+    assert measures[rate_measure]["role"] == "detection"
+    assert measures[rate_measure]["value"] == pytest.approx(0.5)
+
+
+def test_two_scenarios_do_not_mix(tmp_path: Path):
+    s1 = _scenario(scenario_id=1, block="core", theta=0.0)
+    s2 = _scenario(scenario_id=2, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "two.duckdb",
+        {
+            s1: [
+                _row(p_value=0.01, pooled_p_value=0.5),
+                _row(p_value=0.5, pooled_p_value=0.5),
+                _row(p_value=0.5, pooled_p_value=0.5),
+                _row(p_value=0.5, pooled_p_value=0.5),
+            ],
+            s2: [
+                _row(p_value=0.01, pooled_p_value=0.5),
+                _row(p_value=0.01, pooled_p_value=0.5),
+                _row(p_value=0.01, pooled_p_value=0.5),
+                _row(p_value=0.5, pooled_p_value=0.5),
+            ],
+        },
+    )
+
+    out = summarize_database(db_path)
+    m1 = _by_measure(out, scenario_id=1)
+    m2 = _by_measure(out, scenario_id=2)
+
+    assert m1["type_i_error"]["value"] == pytest.approx(0.25)
+    assert m2["type_i_error"]["value"] == pytest.approx(0.75)
+
+
+def test_incomplete_scenario_raises_value_error(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "incomplete.duckdb",
+        {s: [_row(), _row(), _row()]},
+        n_reps=4,
+    )
+
+    with pytest.raises(ValueError, match="expected 4 rows"):
+        summarize_database(db_path)
+
+
+def test_check_main_run(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "main_check.duckdb",
+        {s: [_row(), _row(), _row(), _row()]},
+        n_reps=4,
+    )
+
+    # Exact match passes.
+    check_main_run(db_path, master_seed=1, n_reps=4, n_scenarios=1)
+
+    # Changing one requirement at a time raises ValueError.
+    with pytest.raises(ValueError, match="master_seed"):
+        check_main_run(db_path, master_seed=2, n_reps=4, n_scenarios=1)
+
+    with pytest.raises(ValueError, match="n_reps"):
+        check_main_run(db_path, master_seed=1, n_reps=5, n_scenarios=1)
+
+    with pytest.raises(ValueError, match="n_scenarios"):
+        check_main_run(db_path, master_seed=1, n_reps=4, n_scenarios=2)
+
+
+def test_main_refuses_a_database_that_is_not_the_main_study(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(tmp_path / "trial.duckdb", {s: [_row(), _row(), _row(), _row()]})
+    output_path = tmp_path / "performance.csv"
+    monkeypatch.setattr(summarize_sim, "DB_PATH", db_path)
+    monkeypatch.setattr(summarize_sim, "OUTPUT_PATH", output_path)
+
+    with pytest.raises(ValueError, match="master_seed"):
+        summarize_sim.main()
+
+    assert not output_path.exists()
