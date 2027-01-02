@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import math
 from dataclasses import replace
 from pathlib import Path
@@ -8,7 +9,12 @@ import pytest
 import scripts.run_simulation as run_sim
 import scripts.summarize_simulation as summarize_sim
 from scripts.run_simulation import Scenario, load_grid
-from scripts.summarize_simulation import check_main_run, summarize_database
+from scripts.summarize_simulation import (
+    check_main_run,
+    file_sha256,
+    run_record,
+    summarize_database,
+)
 from tests.test_run_grid import GIT_COMMIT, TINY_GRID_PATH
 
 
@@ -249,6 +255,10 @@ def test_main_refuses_a_database_that_is_not_the_main_study(
     monkeypatch.setattr(summarize_sim, "DB_PATH", db_path)
     monkeypatch.setattr(summarize_sim, "OUTPUT_PATH", output_path)
 
+    monkeypatch.setattr(
+        summarize_sim, "require_clean_main", lambda: "sum1234", raising=False
+    )
+
     with pytest.raises(ValueError, match="master_seed"):
         summarize_sim.main()
 
@@ -371,8 +381,12 @@ def test_main_writes_csv_with_all_columns(
         {s: [_row(pooled_p_value=0.5) for _ in range(4)]},
     )
     out_path = tmp_path / "performance.csv"
+    expected_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
 
     monkeypatch.setattr(summarize_sim, "check_main_run", lambda _path: None)
+    monkeypatch.setattr(
+        summarize_sim, "require_clean_main", lambda: "sum1234", raising=False
+    )
     monkeypatch.setattr(summarize_sim, "DB_PATH", db_path)
     monkeypatch.setattr(summarize_sim, "OUTPUT_PATH", out_path)
 
@@ -404,12 +418,24 @@ def test_main_writes_csv_with_all_columns(
         "passed",
         "n_nonfinite_look_reps",
         "n_nonfinite_looks",
+        "master_seed",
+        "run_commit",
+        "python_version",
+        "numpy_version",
+        "scipy_version",
+        "results_sha256",
+        "summary_commit",
     ]
     assert len(rows) > 0
     assert rows[0]["block"] == "core"
     assert rows[0]["n_per_arm"] == "1000"
     assert rows[0]["n_looks"] == "1"
     assert rows[0]["effect_key"] == "null"
+    for row in rows:
+        assert row["master_seed"] == "1"
+        assert row["run_commit"] == GIT_COMMIT
+        assert row["results_sha256"] == expected_sha
+        assert row["summary_commit"] == "sum1234"
 
 
 def test_each_verdict_uses_its_own_z(tmp_path: Path):
@@ -628,3 +654,71 @@ def test_check_main_run_default_grid_scenarios(tmp_path: Path):
     )
     with pytest.raises(ValueError, match="scenario_id"):
         check_main_run(db_short, master_seed=1, n_reps=1)
+
+
+def test_file_sha256_matches_hashlib(tmp_path: Path):
+    target = tmp_path / "sample.bin"
+    payload = b"experimentguard provenance check\n"
+    target.write_bytes(payload)
+
+    assert file_sha256(target) == hashlib.sha256(payload).hexdigest()
+
+
+def test_file_sha256_refuses_when_wal_exists(tmp_path: Path):
+    target = tmp_path / "results.duckdb"
+    target.write_bytes(b"db")
+    target.with_name(f"{target.name}.wal").write_bytes(b"wal")
+
+    with pytest.raises(ValueError, match="wal"):
+        file_sha256(target)
+
+
+def test_run_record_reads_versions_from_run_info(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(tmp_path / "prov.duckdb", {s: [_row()] * 4})
+
+    with duckdb.connect(str(db_path)) as con:
+        con.execute(
+            """
+            update run_info
+            set python_version = '3.0.fake',
+                numpy_version = '1.0.fake',
+                scipy_version = '0.9.fake'
+            """
+        )
+
+    expected_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
+    record = run_record(db_path, "summaryabc")
+
+    assert record == {
+        "master_seed": 1,
+        "run_commit": GIT_COMMIT,
+        "python_version": "3.0.fake",
+        "numpy_version": "1.0.fake",
+        "scipy_version": "0.9.fake",
+        "results_sha256": expected_sha,
+        "summary_commit": "summaryabc",
+    }
+
+
+def test_main_writes_no_csv_when_guard_raises_system_exit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(tmp_path / "guarded.duckdb", {s: [_row()] * 4})
+    out_path = tmp_path / "performance.csv"
+
+    def refuse_guard():
+        raise SystemExit("not clean main")
+
+    monkeypatch.setattr(summarize_sim, "check_main_run", lambda _path: None)
+    monkeypatch.setattr(
+        summarize_sim, "require_clean_main", refuse_guard, raising=False
+    )
+    monkeypatch.setattr(summarize_sim, "DB_PATH", db_path)
+    monkeypatch.setattr(summarize_sim, "OUTPUT_PATH", out_path)
+
+    with pytest.raises(SystemExit, match="not clean main"):
+        summarize_sim.main()
+
+    assert not out_path.exists()
