@@ -1517,3 +1517,13 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Tested on made-up rows only. No scenario results were computed or read.
 - Also blocked local commits on `main` with a pre-commit hook.
 - Next: stronger summary tests (finding 6).
+
+## Stronger summary tests (2027-01-02)
+
+- Fixed Audit 3 finding 6. Tests only; no code changed.
+- Hand-calculated values now pin bias, empirical SE, coverage, power and SRM
+  rates with their MCSEs, the four SRM labels, the pooled test's threshold and
+  MCSE, and the values written to the CSV.
+- The planted bugs from the audit are caught.
+- Tested on made-up rows only. No scenario results were computed or read.
+- Next: the documents (finding 13).
