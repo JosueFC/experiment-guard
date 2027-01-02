@@ -1487,3 +1487,12 @@ Real clicks, outside the window, as a share of the experiments tested:
   is always False in the peeking block alone would pass.
 - No pilot or main run. Test runs use seed 1.
 - Next: the summary (findings 5, 6 and 9).
+
+## Scenario columns and missing intervals in the summary (2027-01-01)
+
+- Fixed the first part of Audit 3 finding 5.
+- Every row of `performance.csv` now describes its scenario, so SRM false-alarm
+  rates with K = 1, 5 and 20 can be separated, as Amendment 10 requires.
+- The coverage row now counts missing intervals instead of always showing 0.
+- Tested on made-up rows only. No scenario results were computed or read.
+- Next: record which run and which code produced the file.

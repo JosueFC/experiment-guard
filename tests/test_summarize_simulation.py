@@ -348,7 +348,19 @@ def test_nonfinite_looks_counts_repeat_on_every_row(tmp_path: Path):
 def test_main_writes_csv_with_all_columns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    s = _scenario(
+        scenario_id=1,
+        block="core",
+        n_per_arm=1_000,
+        p0=0.20,
+        effect_key="null",
+        theta=0.0,
+        relative_lift=0.0,
+        cluster_size=1,
+        treatment_loss=0.0,
+        n_looks=1,
+        rho=0.0,
+    )
     db_path = _make_db(
         tmp_path / "main.duckdb",
         {s: [_row(pooled_p_value=0.5) for _ in range(4)]},
@@ -368,6 +380,16 @@ def test_main_writes_csv_with_all_columns(
 
     assert reader.fieldnames == [
         "scenario_id",
+        "block",
+        "n_per_arm",
+        "p0",
+        "effect_key",
+        "theta",
+        "relative_lift",
+        "cluster_size",
+        "treatment_loss",
+        "n_looks",
+        "rho",
         "measure",
         "role",
         "value",
@@ -379,6 +401,10 @@ def test_main_writes_csv_with_all_columns(
         "n_nonfinite_looks",
     ]
     assert len(rows) > 0
+    assert rows[0]["block"] == "core"
+    assert rows[0]["n_per_arm"] == "1000"
+    assert rows[0]["n_looks"] == "1"
+    assert rows[0]["effect_key"] == "null"
 
 
 def test_each_verdict_uses_its_own_z(tmp_path: Path):
@@ -393,3 +419,95 @@ def test_each_verdict_uses_its_own_z(tmp_path: Path):
 
     assert measures["coverage"]["passed"] is True
     assert measures["type_i_error"]["passed"] is False
+
+
+def test_every_row_carries_its_own_scenario_columns(tmp_path: Path):
+    s1 = _scenario(
+        scenario_id=1,
+        block="core",
+        n_per_arm=1_000,
+        p0=0.05,
+        effect_key="null",
+        theta=0.0,
+        relative_lift=0.0,
+        cluster_size=1,
+        treatment_loss=0.0,
+        n_looks=1,
+        rho=0.0,
+    )
+    s2 = _scenario(
+        scenario_id=2,
+        block="peeking",
+        n_per_arm=10_000,
+        p0=0.20,
+        effect_key="d50",
+        theta=0.03,
+        relative_lift=0.15,
+        cluster_size=10,
+        treatment_loss=0.02,
+        n_looks=20,
+        rho=0.05,
+    )
+
+    db_path = _make_db(
+        tmp_path / "scenario_cols.duckdb",
+        {
+            s1: [_row(pooled_p_value=0.5) for _ in range(4)],
+            s2: [_row() for _ in range(4)],
+        },
+    )
+
+    rows = summarize_database(db_path)
+    s1_rows = [r for r in rows if r["scenario_id"] == 1]
+    s2_rows = [r for r in rows if r["scenario_id"] == 2]
+    assert s1_rows
+    assert s2_rows
+
+    for r in s1_rows:
+        assert r["block"] == "core"
+        assert r["n_per_arm"] == 1_000
+        assert r["p0"] == 0.05
+        assert r["effect_key"] == "null"
+        assert r["theta"] == 0.0
+        assert r["relative_lift"] == 0.0
+        assert r["cluster_size"] == 1
+        assert r["treatment_loss"] == 0.0
+        assert r["n_looks"] == 1
+        assert r["rho"] == 0.0
+
+    for r in s2_rows:
+        assert r["block"] == "peeking"
+        assert r["n_per_arm"] == 10_000
+        assert r["p0"] == 0.20
+        assert r["effect_key"] == "d50"
+        assert r["theta"] == 0.03
+        assert r["relative_lift"] == 0.15
+        assert r["cluster_size"] == 10
+        assert r["treatment_loss"] == 0.02
+        assert r["n_looks"] == 20
+        assert r["rho"] == 0.05
+
+
+def test_coverage_row_reports_n_no_interval_as_n_nonfinite(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "missing_intervals.duckdb",
+        {
+            s: [
+                _row(
+                    standard_error=0.0,
+                    ci_lower=0.0,
+                    ci_upper=0.0,
+                    p_value=math.nan,
+                    pooled_p_value=0.5,
+                ),
+                _row(ci_lower=math.nan, pooled_p_value=0.5),
+                _row(p_value=math.nan, pooled_p_value=0.5),  # bad p-value only
+                _row(pooled_p_value=0.5),
+            ]
+        },
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+    assert measures["coverage"]["n_nonfinite"] == 2
+    assert measures["type_i_error"]["n_nonfinite"] == 3

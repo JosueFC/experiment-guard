@@ -32,6 +32,7 @@ class AnalysisPerformance:
     coverage: Measure
     rejection: Measure
     n_nonfinite: int
+    n_no_interval: int
 
 
 def passes_pass_rule(*, n_hits: int, n_sim: int, nominal: float, z: float) -> bool:
@@ -75,6 +76,7 @@ def summarize_analysis(
 
     no_p_value = (se == 0.0) | ~np.isfinite(pval)
     no_interval = (se == 0.0) | ~np.isfinite(lo) | ~np.isfinite(hi)
+    n_no_interval = int(np.sum(no_interval))
     n_nonfinite = int(np.sum(no_p_value | no_interval))
 
     mean_est = float(np.mean(est))
@@ -99,6 +101,7 @@ def summarize_analysis(
         coverage=Measure(value=cov_val, mcse=cov_mcse),
         rejection=Measure(value=rej_val, mcse=rej_mcse),
         n_nonfinite=n_nonfinite,
+        n_no_interval=n_no_interval,
     )
 
 
