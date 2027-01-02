@@ -222,17 +222,22 @@ def test_check_main_run(tmp_path: Path):
     )
 
     # Exact match passes.
-    check_main_run(db_path, master_seed=1, n_reps=4, n_scenarios=1)
+    check_main_run(db_path, master_seed=1, n_reps=4, scenarios=[s])
 
     # Changing one requirement at a time raises ValueError.
     with pytest.raises(ValueError, match="master_seed"):
-        check_main_run(db_path, master_seed=2, n_reps=4, n_scenarios=1)
+        check_main_run(db_path, master_seed=2, n_reps=4, scenarios=[s])
 
     with pytest.raises(ValueError, match="n_reps"):
-        check_main_run(db_path, master_seed=1, n_reps=5, n_scenarios=1)
+        check_main_run(db_path, master_seed=1, n_reps=5, scenarios=[s])
 
-    with pytest.raises(ValueError, match="n_scenarios"):
-        check_main_run(db_path, master_seed=1, n_reps=4, n_scenarios=2)
+    with pytest.raises(ValueError, match="scenario_id"):
+        check_main_run(
+            db_path,
+            master_seed=1,
+            n_reps=4,
+            scenarios=[s, _scenario(scenario_id=2)],
+        )
 
 
 def test_main_refuses_a_database_that_is_not_the_main_study(
@@ -511,3 +516,115 @@ def test_coverage_row_reports_n_no_interval_as_n_nonfinite(tmp_path: Path):
     measures = _by_measure(summarize_database(db_path), scenario_id=1)
     assert measures["coverage"]["n_nonfinite"] == 2
     assert measures["type_i_error"]["n_nonfinite"] == 3
+
+
+def test_check_main_run_accepts_matching_scenario_list(tmp_path: Path):
+    s1 = _scenario(scenario_id=1, block="core", theta=0.0)
+    s2 = _scenario(scenario_id=2, block="peeking", n_looks=5, theta=0.02)
+    db_path = _make_db(
+        tmp_path / "match.duckdb",
+        {s1: [_row()], s2: [_row()]},
+        n_reps=1,
+    )
+
+    check_main_run(db_path, master_seed=1, n_reps=1, scenarios=[s1, s2])
+
+
+def test_check_main_run_rejects_shifted_scenario_ids(tmp_path: Path):
+    s1 = _scenario(scenario_id=1)
+    s2 = _scenario(scenario_id=2)
+    s3 = _scenario(scenario_id=3)
+    db_path = _make_db(
+        tmp_path / "shifted_ids.duckdb",
+        {s2: [_row()], s3: [_row()]},
+        n_reps=1,
+    )
+
+    with pytest.raises(ValueError, match="scenario_id"):
+        check_main_run(db_path, master_seed=1, n_reps=1, scenarios=[s1, s2])
+
+
+def test_check_main_run_rejects_missing_and_extra_scenario(tmp_path: Path):
+    s1 = _scenario(scenario_id=1)
+    s2 = _scenario(scenario_id=2)
+    s3 = _scenario(scenario_id=3)
+
+    db_missing = _make_db(tmp_path / "missing.duckdb", {s1: [_row()]}, n_reps=1)
+    with pytest.raises(ValueError, match="scenario_id"):
+        check_main_run(db_missing, master_seed=1, n_reps=1, scenarios=[s1, s2])
+
+    db_extra = _make_db(
+        tmp_path / "extra.duckdb",
+        {s1: [_row()], s2: [_row()], s3: [_row()]},
+        n_reps=1,
+    )
+    with pytest.raises(ValueError, match="scenario_id"):
+        check_main_run(db_extra, master_seed=1, n_reps=1, scenarios=[s1, s2])
+
+
+@pytest.mark.parametrize(
+    ("field_name", "new_value"),
+    [
+        ("block", "srm"),
+        ("n_per_arm", 10_000),
+        ("p0", 0.10),
+        ("effect_key", "d50"),
+        ("theta", 0.03),
+        ("relative_lift", 0.15),
+        ("cluster_size", 10),
+        ("treatment_loss", 0.02),
+        ("n_looks", 5),
+        ("rho", 0.05),
+    ],
+)
+def test_check_main_run_rejects_single_setting_change(
+    tmp_path: Path, field_name: str, new_value
+):
+    s1 = _scenario(scenario_id=1)
+    s2 = _scenario(scenario_id=2)
+    s2_changed = replace(s2, **{field_name: new_value})
+
+    db_path = _make_db(
+        tmp_path / "setting_changed.duckdb",
+        {s1: [_row()], s2_changed: [_row()]},
+        n_reps=1,
+    )
+
+    with pytest.raises(ValueError, match="settings"):
+        check_main_run(db_path, master_seed=1, n_reps=1, scenarios=[s1, s2])
+
+
+def test_check_main_run_rejects_swapped_settings_between_ids(tmp_path: Path):
+    s1 = _scenario(scenario_id=1, block="core", n_looks=1)
+    s2 = _scenario(scenario_id=2, block="peeking", n_looks=5)
+
+    s1_swapped = replace(s2, scenario_id=1)
+    s2_swapped = replace(s1, scenario_id=2)
+
+    db_path = _make_db(
+        tmp_path / "swapped.duckdb",
+        {s1_swapped: [_row()], s2_swapped: [_row()]},
+        n_reps=1,
+    )
+
+    with pytest.raises(ValueError, match="settings"):
+        check_main_run(db_path, master_seed=1, n_reps=1, scenarios=[s1, s2])
+
+
+def test_check_main_run_default_grid_scenarios(tmp_path: Path):
+    all_scenarios = load_grid(run_sim.GRID_PATH)
+
+    db_full = _make_db(
+        tmp_path / "full_grid.duckdb",
+        {s: [_row()] for s in all_scenarios},
+        n_reps=1,
+    )
+    check_main_run(db_full, master_seed=1, n_reps=1)
+
+    db_short = _make_db(
+        tmp_path / "short_grid.duckdb",
+        {s: [_row()] for s in all_scenarios[:-1]},
+        n_reps=1,
+    )
+    with pytest.raises(ValueError, match="scenario_id"):
+        check_main_run(db_short, master_seed=1, n_reps=1)
