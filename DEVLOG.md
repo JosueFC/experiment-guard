@@ -1496,3 +1496,12 @@ Real clicks, outside the window, as a share of the experiments tested:
 - The coverage row now counts missing intervals instead of always showing 0.
 - Tested on made-up rows only. No scenario results were computed or read.
 - Next: record which run and which code produced the file.
+
+## Scenario check before the summary (2027-01-01)
+
+- Fixed Audit 3 finding 9.
+- `check_main_run` now requires exactly the grid's scenario IDs, each with the
+  grid's settings, instead of only counting 270.
+- It compares settings the same way the runner does on resume.
+- Tested on made-up rows only. No scenario results were computed or read.
+- Next: record which run and which code produced `performance.csv`.

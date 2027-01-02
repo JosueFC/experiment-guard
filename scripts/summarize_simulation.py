@@ -9,11 +9,21 @@ from __future__ import annotations
 
 import csv
 import math
+from collections.abc import Sequence
 from pathlib import Path
 
 import duckdb
 import numpy as np
-from scripts.run_simulation import DB_PATH, MASTER_SEED, N_REPS, ROOT
+from scripts.run_simulation import (
+    DB_PATH,
+    GRID_PATH,
+    MASTER_SEED,
+    N_REPS,
+    ROOT,
+    Scenario,
+    _scenario_settings,
+    load_grid,
+)
 
 from experimentguard.performance import (
     ALPHA,
@@ -109,9 +119,12 @@ def check_main_run(
     *,
     master_seed: int = MASTER_SEED,
     n_reps: int = N_REPS,
-    n_scenarios: int = 270,
+    scenarios: Sequence[Scenario] | None = None,
 ) -> None:
-    """Verify db_path matches the expected main-study metadata and scenario count."""
+    """Verify db_path matches the expected main-study metadata and scenarios."""
+    expected_scenarios = load_grid(GRID_PATH) if scenarios is None else list(scenarios)
+    expected_ids = {s.scenario_id for s in expected_scenarios}
+
     with duckdb.connect(str(db_path), read_only=True) as con:
         row = con.execute("select master_seed, n_reps from run_info").fetchone()
         if row is None:
@@ -123,12 +136,26 @@ def check_main_run(
             )
         if stored_n_reps != n_reps:
             raise ValueError(f"n_reps mismatch: expected {n_reps}, got {stored_n_reps}")
-        stored_n_scenarios = con.execute("select count(*) from scenarios").fetchone()[0]
-        if stored_n_scenarios != n_scenarios:
-            raise ValueError(
-                f"n_scenarios mismatch: expected {n_scenarios}, "
-                f"got {stored_n_scenarios}"
-            )
+
+        stored_rows = con.execute(
+            f"""
+            select scenario_id, {", ".join(SCENARIO_COLUMNS)}
+            from scenarios
+            """
+        ).fetchall()
+        stored = {r[0]: r[1:] for r in stored_rows}
+
+        if set(stored) != expected_ids:
+            missing = sorted(expected_ids - set(stored))
+            extra = sorted(set(stored) - expected_ids)
+            raise ValueError(f"scenario_id mismatch: missing={missing}, extra={extra}")
+
+        for s in expected_scenarios:
+            if stored[s.scenario_id] != _scenario_settings(s):
+                raise ValueError(
+                    f"scenario {s.scenario_id} settings mismatch: "
+                    f"expected {_scenario_settings(s)!r}, got {stored[s.scenario_id]!r}"
+                )
 
 
 def summarize_database(db_path: Path) -> list[dict]:
