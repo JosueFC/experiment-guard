@@ -436,6 +436,12 @@ def test_main_writes_csv_with_all_columns(
         assert row["run_commit"] == GIT_COMMIT
         assert row["results_sha256"] == expected_sha
         assert row["summary_commit"] == "sum1234"
+    expected_rows = summarize_database(db_path)
+    assert len(rows) == len(expected_rows)
+    for csv_row, expected in zip(rows, expected_rows, strict=True):
+        assert csv_row["measure"] == expected["measure"]
+        assert float(csv_row["value"]) == pytest.approx(expected["value"])
+        assert float(csv_row["mcse"]) == pytest.approx(expected["mcse"])
 
 
 def test_each_verdict_uses_its_own_z(tmp_path: Path):
@@ -722,3 +728,117 @@ def test_main_writes_no_csv_when_guard_raises_system_exit(
         summarize_sim.main()
 
     assert not out_path.exists()
+
+
+def test_distinct_measures_and_mcses_five_reps(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.02)
+    db_path = _make_db(
+        tmp_path / "distinct_five.duckdb",
+        {
+            s: [
+                _row(
+                    estimate=0.01,
+                    ci_lower=-0.01,
+                    ci_upper=0.05,
+                    p_value=0.01,
+                    srm_flagged=True,
+                ),
+                _row(
+                    estimate=0.03,
+                    ci_lower=-0.01,
+                    ci_upper=0.05,
+                    p_value=0.04,
+                    srm_flagged=False,
+                ),
+                _row(
+                    estimate=0.05,
+                    ci_lower=-0.01,
+                    ci_upper=0.05,
+                    p_value=0.20,
+                    srm_flagged=False,
+                ),
+                _row(
+                    estimate=0.07,
+                    ci_lower=-0.01,
+                    ci_upper=0.05,
+                    p_value=0.50,
+                    srm_flagged=False,
+                ),
+                _row(
+                    estimate=0.09,
+                    ci_lower=0.03,
+                    ci_upper=0.07,
+                    p_value=0.80,
+                    srm_flagged=False,
+                ),
+            ]
+        },
+        n_reps=5,
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+    sd = math.sqrt(0.001)
+
+    assert measures["bias"]["value"] == pytest.approx(0.03)
+    assert measures["bias"]["mcse"] == pytest.approx(sd / math.sqrt(5))
+
+    assert measures["empirical_se"]["value"] == pytest.approx(sd)
+    assert measures["empirical_se"]["mcse"] == pytest.approx(sd / math.sqrt(8))
+
+    assert measures["coverage"]["value"] == pytest.approx(4 / 5)
+    assert measures["coverage"]["mcse"] == pytest.approx(math.sqrt(0.8 * 0.2 / 5))
+
+    assert measures["power"]["value"] == pytest.approx(2 / 5)
+    assert measures["power"]["mcse"] == pytest.approx(math.sqrt(0.4 * 0.6 / 5))
+
+    assert measures["srm_rate"]["value"] == pytest.approx(1 / 5)
+    assert measures["srm_rate"]["mcse"] == pytest.approx(math.sqrt(0.2 * 0.8 / 5))
+
+
+@pytest.mark.parametrize(
+    ("cluster_size", "treatment_loss", "expected_role"),
+    [
+        (1, 0.0, "false_alarm"),
+        (1, 0.01, "detection"),
+        (10, 0.0, "firing"),
+        (10, 0.01, "firing"),
+    ],
+)
+def test_srm_rate_labels(
+    tmp_path: Path, cluster_size: int, treatment_loss: float, expected_role: str
+):
+    s = _scenario(
+        scenario_id=1,
+        block="core",
+        theta=0.0,
+        cluster_size=cluster_size,
+        treatment_loss=treatment_loss,
+    )
+    db_path = _make_db(
+        tmp_path / "srm_label.duckdb",
+        {s: [_row(pooled_p_value=0.5) for _ in range(4)]},
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+    assert measures["srm_rate"]["role"] == expected_role
+
+
+def test_pooled_type_i_error_strict_threshold(tmp_path: Path):
+    s = _scenario(scenario_id=1, block="core", theta=0.0)
+    db_path = _make_db(
+        tmp_path / "pooled_threshold.duckdb",
+        {
+            s: [
+                _row(pooled_p_value=0.01),
+                _row(pooled_p_value=0.03),
+                _row(pooled_p_value=0.049),
+                _row(pooled_p_value=0.05),
+            ]
+        },
+    )
+
+    measures = _by_measure(summarize_database(db_path), scenario_id=1)
+    assert measures["pooled_type_i_error"]["value"] == pytest.approx(3 / 4)
+    assert measures["pooled_type_i_error"]["mcse"] == pytest.approx(
+        math.sqrt(0.75 * 0.25 / 4)
+    )
