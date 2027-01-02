@@ -15,7 +15,7 @@ def adjust_pvalues(
     """Adjusted p-values: 'bonferroni', 'holm' or 'bh', in the input order.
 
     Pass every test that was run, not only the significant ones. A test is
-    significant at level alpha if its adjusted p-value is at most alpha.
+    significant at level alpha if its adjusted p-value is below alpha.
 
     Bonferroni and Holm control the chance of any false positive. 'bh'
     (Benjamini-Hochberg) controls the expected share of false positives among the

@@ -1527,3 +1527,13 @@ Real clicks, outside the window, as a share of the experiments tested:
 - The planted bugs from the audit are caught.
 - Tested on made-up rows only. No scenario results were computed or read.
 - Next: the documents (finding 13).
+
+## Documents from Audit 3 (2027-01-02)
+
+- Fixed the parts of finding 13 that are in the repo: the CHANGELOG now lists what
+  changed since 0.2.0, and `adjust_pvalues` says "below alpha", as the code that
+  counts significant tests does. No behaviour changed.
+- The Scope of Work is outside the repo and still needs its amendment count and
+  its wording about detection rates for the data-quality checks.
+- No pilot or main run.
+- Next: a short re-check by an auditor, then the pilot.
