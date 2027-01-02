@@ -256,3 +256,34 @@ def test_passes_pass_rule_exact_limits_at_8000(
     assert (
         passes_pass_rule(n_hits=n_hits, n_sim=8_000, nominal=nominal, z=z) is expected
     )
+
+
+def test_n_no_interval_counts_each_cause():
+    result = summarize_analysis(
+        theta=0.01,
+        estimate=[0.01, 0.01, 0.01, 0.01, 0.01],
+        standard_error=[0.0, 0.01, 0.01, 0.01, 0.01],
+        ci_lower=[0.0, math.nan, -0.01, -0.01, -0.01],
+        ci_upper=[0.0, 0.03, math.inf, 0.03, 0.03],
+        p_value=[math.nan, 0.5, 0.5, 0.5, 0.5],
+    )
+
+    assert result.n_sim == 5
+    assert result.n_no_interval == 3
+    assert result.n_nonfinite == 3
+    assert result.coverage.value == pytest.approx(2 / 5)
+
+
+def test_bad_p_value_alone_does_not_count_as_no_interval():
+    result = summarize_analysis(
+        theta=0.01,
+        estimate=[0.01, 0.01],
+        standard_error=[0.01, 0.01],
+        ci_lower=[-0.01, -0.01],
+        ci_upper=[0.03, 0.03],
+        p_value=[math.nan, 0.5],
+    )
+
+    assert result.n_no_interval == 0
+    assert result.n_nonfinite == 1
+    assert result.coverage.value == pytest.approx(1.0)

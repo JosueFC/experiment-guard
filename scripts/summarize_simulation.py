@@ -28,8 +28,30 @@ from experimentguard.performance import (
 )
 
 OUTPUT_PATH = ROOT / "data" / "derived" / "performance.csv"
+SCENARIO_COLUMNS = [
+    "block",
+    "n_per_arm",
+    "p0",
+    "effect_key",
+    "theta",
+    "relative_lift",
+    "cluster_size",
+    "treatment_loss",
+    "n_looks",
+    "rho",
+]
 FIELDNAMES = [
     "scenario_id",
+    "block",
+    "n_per_arm",
+    "p0",
+    "effect_key",
+    "theta",
+    "relative_lift",
+    "cluster_size",
+    "treatment_loss",
+    "n_looks",
+    "rho",
     "measure",
     "role",
     "value",
@@ -118,22 +140,23 @@ def summarize_database(db_path: Path) -> list[dict]:
             raise ValueError("run_info table is empty")
         expected_n_reps = int(n_reps_row[0])
 
-        scenarios = con.execute(
-            """
-            select scenario_id, block, theta, cluster_size, treatment_loss, n_looks
+        cursor = con.execute(
+            f"""
+            select scenario_id, {", ".join(SCENARIO_COLUMNS)}
             from scenarios
             order by scenario_id
             """
-        ).fetchall()
+        )
+        scenarios = cursor.fetchall()
 
-        for (
-            scenario_id,
-            block,
-            theta,
-            cluster_size,
-            treatment_loss,
-            n_looks,
-        ) in scenarios:
+        for scenario_id, *values in scenarios:
+            scenario = dict(zip(SCENARIO_COLUMNS, values, strict=True))
+            block = scenario["block"]
+            theta = scenario["theta"]
+            cluster_size = scenario["cluster_size"]
+            treatment_loss = scenario["treatment_loss"]
+            n_looks = scenario["n_looks"]
+
             rows = con.execute(
                 """
                 select estimate, standard_error, ci_lower, ci_upper, p_value,
@@ -196,7 +219,7 @@ def summarize_database(db_path: Path) -> list[dict]:
             measures = [
                 ("bias", perf.bias, None, 0, None),
                 ("empirical_se", perf.empirical_se, None, 0, None),
-                ("coverage", perf.coverage, None, 0, cov_passed),
+                ("coverage", perf.coverage, None, perf.n_no_interval, cov_passed),
                 (rej_name, perf.rejection, None, perf.n_nonfinite, rej_passed),
                 (
                     "srm_rate",
@@ -220,7 +243,8 @@ def summarize_database(db_path: Path) -> list[dict]:
                 )
 
             results.extend(
-                _result(
+                scenario
+                | _result(
                     scenario_id,
                     name,
                     m,
