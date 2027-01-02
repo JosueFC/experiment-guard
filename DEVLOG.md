@@ -1537,3 +1537,16 @@ Real clicks, outside the window, as a share of the experiments tested:
   its wording about detection rates for the data-quality checks.
 - No pilot or main run.
 - Next: a short re-check by an auditor, then the pilot.
+
+## Audit 3 re-check and Amendment 15 (2027-01-02)
+
+- Three AI reviews of `903d248`: GPT 6.3 Astra, Claude Opus 5.6 in a new chat, and
+  the Audit 3 chat, which is not independent. All said ready after listed fixes,
+  with no critical findings and no statistical error.
+- Gaps found: the guard trusts whatever `origin` points to and does not check
+  package versions; the branch and clean-tree checks lost their working test; SRM
+  and K = 20 test gaps; cases Amendment 14 does not settle.
+- Amendment 15 settles those cases. A run that cannot finish from its own commit
+  is rerun in full, and a version change repeats the pilot.
+- No pilot or main run.
+- Next: guard and runner fixes, then tests, then the summary's one-step write.
