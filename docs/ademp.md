@@ -15,8 +15,9 @@ before any results have been seen. **Amended on 2026-12-21, 2026-12-23,
 [Amendment 10](#amendment-10--2026-12-30),
 [Amendment 11](#amendment-11--2026-12-31),
 [Amendment 12](#amendment-12--2026-12-31),
-[Amendment 13](#amendment-13--2027-01-01) and
-[Amendment 14](#amendment-14--2027-01-01).** The original text below is
+[Amendment 13](#amendment-13--2027-01-01),
+[Amendment 14](#amendment-14--2027-01-01) and
+[Amendment 15](#amendment-15--2027-01-02).** The original text below is
 unchanged; each passage that an amendment changes carries a note pointing to it.
 
 This document plans the simulation study that tests ExperimentGuard's validity
@@ -1243,6 +1244,9 @@ ran no scenario and reported no performance rates.
    > **Amended (Amendment 14, changes 13 and 14):** pilots after the main run has
    > started, and what "analysis code" means.
 
+   > **Amended (Amendment 15, change 6):** a change of Python or package versions
+   > also repeats the pilot.
+
 5. **Failed and repeated pilots.** A pilot is valid only if one call completes all
    270 scenarios. After any other outcome the pilot starts again from an empty file.
    A valid pilot is repeated only for a change named in change 4, and the latest
@@ -1363,12 +1367,18 @@ existed, including the code that applies Amendment 13.
    are written in another clone. The run's commit must be on GitHub's main, but
    need not be its newest commit.
 
+   > **Amended (Amendment 15, change 2):** a run that cannot be completed from its
+   > own commit is abandoned, whatever the cause.
+
 5. **Changed environment or damaged file.** Changed versions are restored before
    resuming. An operating system update does not prevent a resume. If the machine
    or the versions cannot be restored, or the file cannot be read, the run is
    abandoned, a dated amendment says why, and changes 7 to 9 apply. The DEVLOG
    notes the machine, the operating system and the Python, NumPy, SciPy and
    DuckDB versions at every start and resume.
+
+   > **Extended (Amendment 15, change 3):** a file that can be read but is
+   > inconsistent counts as damaged.
 
 6. **Run tags.** Before each new run, an annotated tag `simulation-main-run-N` is
    pushed on its commit. N counts every run started, including abandoned ones. A
@@ -1396,11 +1406,16 @@ existed, including the code that applies Amendment 13.
     file sizes and the scenarios and run_info tables do not. In doubt, results
     count as seen.
 
+    > **Amended (Amendment 15, change 1):** when an earlier run's file may be read,
+    > and what is reported if it cannot be.
+
 11. **Reproducing a failure.** If a failure of the main run cannot be reproduced
     otherwise, the failing replication may be regenerated with the main seed.
     Only the error and its inputs are shown, nothing is stored, and the amendment
     of change 3 says that this was done. This is the only use of the main seed
     outside the main run.
+
+    > **Amended (Amendment 15, change 5):** the wording about the main seed.
 
 12. **Bugs in the summary code only.** These need no rerun. The code is fixed and
     the summary is regenerated from the stored file. The earlier
@@ -1408,6 +1423,8 @@ existed, including the code that applies Amendment 13.
     commit of the summary code and the SHA-256 of its results file. Every such
     fix is recorded in the DEVLOG. If the earlier summary had been seen, a dated
     amendment describes the fix and both versions are reported.
+
+    > **Extended (Amendment 15, change 4):** failed and partial summary attempts.
 
 13. **Pilots and split runs (amends Amendment 12, change 4).** Once the main run
     has started, a code change needs no new pilot, but a new machine does. If the
@@ -1425,3 +1442,73 @@ existed, including the code that applies Amendment 13.
 **Notes and status.** Pointer notes are added under "Compute", "Reproducibility
 and seeds" and Amendment 12, change 4. The status list at the top of this plan
 and the amendment count in the README are updated.
+
+### Amendment 15 — 2027-01-02
+
+**Reason.** Three AI reviews of commit 903d248
+(docs/audits/ExperimentGuard-audit-3-recheck.md) found cases that Amendment 14
+does not settle: when an abandoned run's file may be read, a failure whose fix
+cannot change a stored value, a summary that fails, and a results file that can be
+read but is inconsistent. One of the three was made in the same chat as Audit 3,
+so it is not an independent opinion. This amendment settles these cases. It is
+made before any pilot or main run of scenarios 1–270.
+
+**Results seen before this amendment.** As listed in Amendments 11 to 14. The
+three reviews state that they computed no performance rate for scenarios 1–270
+and drew from no reserved seed. Their checks used off-grid settings or made-up
+rows, and the test suite, which runs some grid scenarios with seed 1.
+
+**Changes.**
+
+1. **Reading earlier runs (amends Amendment 14, changes 9 and 10).** Change 10
+   applies to the current run. An abandoned run's file is read only after a later
+   run has all 270 scenarios stored and its SHA-256 is in the DEVLOG. A completed
+   scenario of the earlier run is one stored in the scenarios table with all its
+   replications, and only completed scenarios are compared. Any reading or
+   recovery is done on a copy of the file and its `.wal` file, never on the kept
+   originals. Results that cannot be recovered are reported as unavailable, with
+   the reason. If no later run completes, that is reported, and the earlier files
+   are read only under a further dated amendment.
+
+2. **A run keeps its commit (amends Amendment 14, changes 2 and 4).** A run is
+   resumed only from its own commit. If it cannot be completed from that commit,
+   whatever the cause, it is abandoned and changes 3 and 6 to 10 of Amendment 14
+   apply, even if the fix cannot change a stored value. A temporary outage, such
+   as GitHub being unreachable, only delays the resume. Bugs in the summary code
+   alone are still handled by change 12 of Amendment 14.
+
+3. **Inconsistent files (extends Amendment 14, change 5).** Before each resume and
+   before the summary, every stored scenario must have replications 1 to 8,000,
+   each once, and no replication may belong to a scenario that is not stored. A
+   file that fails this is treated as one that cannot be read: it is not repaired
+   or edited, and the run is abandoned. This check reads only the scenarios table,
+   row counts and the `scenario_id` and `rep` columns, which do not count as
+   results.
+
+4. **Summary attempts (extends Amendment 14, change 12).** A complete
+   `performance.csv` is committed before the summary code is corrected. A partial
+   file is committed unchanged, under a name that marks it as incomplete. If an
+   attempt writes no file, the DEVLOG records the summary code's commit, the
+   results file's SHA-256 and the error. If an attempt showed no value from the
+   replications table or computed from it, there is no earlier summary to report
+   and no amendment is needed for it.
+
+5. **The main seed (amends Amendment 14, change 11).** For scenarios 1–270,
+   reproducing a failure is the only use of the main seed outside the main run.
+   The count-only block (scenarios 271–286) used the same seed earlier.
+   Regenerating one replication also redraws the earlier ones of its scenario.
+   They are neither shown nor stored.
+
+6. **Versions and the pilot (amends Amendment 12, change 4).** The pilot is also
+   repeated if the Python version, or the locked version of a package that the
+   runner or the library imports, changes before the main run.
+
+7. **Starting and resuming a run.** A run starts in a new clone made from the
+   GitHub repository's address, and resumes in that clone. Every start and resume
+   uses `uv run --locked` with a new, empty Python bytecode cache folder. Console
+   output is saved, if at all, outside the clone. The CPU model name and the
+   memory are noted by hand.
+
+**Notes and status.** Pointer notes are added under Amendment 12, change 4, and in
+Amendment 14. The status list at the top of this plan and the amendment count in
+the README are updated.

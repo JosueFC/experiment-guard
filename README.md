@@ -35,7 +35,7 @@ But if users were meant to be split 50/50, a gap of 500 users is very unlikely t
 2. **Uncorrected p-values mislead at scale.** Outside that period, 1,682 of 3,786 experiments had p < 0.05 for a difference in click rate. Chance alone gives about 187. Bonferroni kept 362 and Benjamini-Hochberg 1,292. [Report](docs/multiple_testing.md)
 3. **Peeking is expensive.** Checking an A/A test 10 times and stopping at the first p < 0.05 gives a false positive 19.3% of the time, not 5%. [Report](docs/peeking.md)
 
-**How it was done.** The simulation study and the main Upworthy checks follow a [written plan](docs/ademp.md) with fourteen dated amendments, a [second plan](docs/ademp2.md) covers the other methods, and exploratory results are labelled as such. AI models audited the code three times, and the [audits](docs/audits) are public. The confirmatory Upworthy data has not been opened, and its [decision rule](docs/confirmatory_plan.md) is already fixed.
+**How it was done.** The simulation study and the main Upworthy checks follow a [written plan](docs/ademp.md) with fifteen dated amendments, a [second plan](docs/ademp2.md) covers the other methods, and exploratory results are labelled as such. AI models audited the code three times, and the [audits](docs/audits) are public. The confirmatory Upworthy data has not been opened, and its [decision rule](docs/confirmatory_plan.md) is already fixed.
 
 ## Install
 
