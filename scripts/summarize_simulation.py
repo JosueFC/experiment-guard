@@ -8,6 +8,7 @@ Run from the project root as a module:
 from __future__ import annotations
 
 import csv
+import hashlib
 import math
 from collections.abc import Sequence
 from pathlib import Path
@@ -23,6 +24,7 @@ from scripts.run_simulation import (
     Scenario,
     _scenario_settings,
     load_grid,
+    require_clean_main,
 )
 
 from experimentguard.performance import (
@@ -50,6 +52,15 @@ SCENARIO_COLUMNS = [
     "n_looks",
     "rho",
 ]
+RECORD_COLUMNS = [
+    "master_seed",
+    "run_commit",
+    "python_version",
+    "numpy_version",
+    "scipy_version",
+    "results_sha256",
+    "summary_commit",
+]
 FIELDNAMES = [
     "scenario_id",
     "block",
@@ -71,6 +82,7 @@ FIELDNAMES = [
     "passed",
     "n_nonfinite_look_reps",
     "n_nonfinite_looks",
+    *RECORD_COLUMNS,
 ]
 
 
@@ -288,10 +300,51 @@ def summarize_database(db_path: Path) -> list[dict]:
     return results
 
 
+def file_sha256(path: Path) -> str:
+    """Return the hex SHA-256 digest of path, refusing if a .wal file sits beside it."""
+    wal_path = path.with_name(f"{path.name}.wal")
+    if wal_path.exists():
+        raise ValueError(
+            f"cannot hash {path}: found {wal_path.name} beside it; "
+            "close or checkpoint the database first"
+        )
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run_record(db_path: Path, summary_commit: str) -> dict:
+    """Build the seven-field provenance record for a performance.csv run."""
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        row = con.execute(
+            """
+            select master_seed, git_commit,
+                   python_version, numpy_version, scipy_version
+            from run_info
+            """
+        ).fetchone()
+    if row is None:
+        raise ValueError("run_info table is empty")
+    master_seed, run_commit, python_version, numpy_version, scipy_version = row
+    return {
+        "master_seed": master_seed,
+        "run_commit": run_commit,
+        "python_version": python_version,
+        "numpy_version": numpy_version,
+        "scipy_version": scipy_version,
+        "results_sha256": file_sha256(db_path),
+        "summary_commit": summary_commit,
+    }
+
+
 def main() -> None:
     """Validate the main-study database and write data/derived/performance.csv."""
     check_main_run(DB_PATH)
-    rows = summarize_database(DB_PATH)
+    summary_commit = require_clean_main()
+    record = run_record(DB_PATH, summary_commit)
+    rows = [row | record for row in summarize_database(DB_PATH)]
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with OUTPUT_PATH.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDNAMES)

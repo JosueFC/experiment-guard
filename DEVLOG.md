@@ -1505,3 +1505,15 @@ Real clicks, outside the window, as a share of the experiments tested:
 - It compares settings the same way the runner does on resume.
 - Tested on made-up rows only. No scenario results were computed or read.
 - Next: record which run and which code produced `performance.csv`.
+
+## Run record in the summary (2027-01-02)
+
+- Finished Audit 3 finding 5.
+- Every row of `performance.csv` now records the run's master seed, commit and
+  Python, NumPy and SciPy versions, the SHA-256 of the results file and the
+  commit of the summary code.
+- The summary now needs clean code on GitHub's `main`, and refuses to hash a
+  results file that has a `.wal` beside it.
+- Tested on made-up rows only. No scenario results were computed or read.
+- Also blocked local commits on `main` with a pre-commit hook.
+- Next: stronger summary tests (finding 6).
