@@ -453,3 +453,36 @@ def test_run_grid_prints_one_progress_line_per_stored_scenario(
 
     run_grid(scenarios, **settings)
     assert capsys.readouterr().out == ""
+
+
+def test_master_seed_matches_ademp_plan():
+    assert run_sim.MASTER_SEED == 20261215
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["python_version", "numpy_version", "scipy_version"],
+)
+def test_resume_rejects_version_mismatch(tmp_path: Path, column: str):
+    db_path = tmp_path / "version_mismatch.duckdb"
+    scenarios = load_grid(TINY_GRID_PATH)[:1]
+
+    run_grid(
+        scenarios,
+        db_path=db_path,
+        master_seed=MASTER_SEED,
+        n_reps=N_REPS,
+        git_commit=GIT_COMMIT,
+    )
+
+    with duckdb.connect(str(db_path)) as con:
+        con.execute(f"update run_info set {column} = '0.0.0'")
+
+    with pytest.raises(ValueError, match="run_info mismatch"):
+        run_grid(
+            scenarios,
+            db_path=db_path,
+            master_seed=MASTER_SEED,
+            n_reps=N_REPS,
+            git_commit=GIT_COMMIT,
+        )

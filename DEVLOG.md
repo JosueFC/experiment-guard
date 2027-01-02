@@ -1475,3 +1475,15 @@ Real clicks, outside the window, as a share of the experiments tested:
 - Tests use a temporary Git repository with a folder standing in for GitHub. No
   pilot or main run.
 - Next: missing tests (findings 3 and 4).
+
+## Missing tests from Audit 3 (2027-01-01)
+
+- Fixed findings 3 and 4. Tests only; no code changed.
+- The analysis columns are now checked for one scenario each from the core,
+  peeking and combined blocks, against a fresh calculation from the stored counts.
+- The plan's seed is pinned, and resume is tested against a changed Python,
+  NumPy or SciPy version.
+- Planted bugs for both findings were caught. One gap remains: an SRM flag that
+  is always False in the peeking block alone would pass.
+- No pilot or main run. Test runs use seed 1.
+- Next: the summary (findings 5, 6 and 9).
