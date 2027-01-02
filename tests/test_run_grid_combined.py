@@ -4,10 +4,14 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
+import pytest
 from scripts.run_simulation import GRID_PATH, load_grid, run_grid
 from tests.test_run_grid import GIT_COMMIT, MASTER_SEED
 
+from experimentguard.peeking import peeking_check
+from experimentguard.proportions import two_proportion_ztest
 from experimentguard.simulate import simulate_peeking_experiment
+from experimentguard.srm import srm_check
 
 
 def test_combined_rows_replay_simulate_peeking_experiment_and_stop_early(
@@ -84,3 +88,86 @@ def test_whole_grid_runs_all_270_scenarios_with_one_rep(tmp_path: Path):
     )
 
     assert ran_ids == list(range(1, 271))
+
+
+def test_run_grid_writes_exact_analysis_columns(tmp_path: Path):
+    db_path = tmp_path / "analysis_cols.duckdb"
+    scenarios = [
+        load_grid(GRID_PATH)[0],  # core (pooled_p_value populated)
+        load_grid(GRID_PATH)[108],  # peeking
+        load_grid(GRID_PATH)[243],  # combined (pooled_p_value is None)
+    ]
+
+    run_grid(
+        scenarios,
+        db_path=db_path,
+        master_seed=MASTER_SEED,
+        n_reps=5,
+        git_commit=GIT_COMMIT,
+    )
+
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        rows = con.execute(
+            """
+            select scenario_id, rep,
+                   successes_control, total_control,
+                   successes_treatment, total_treatment,
+                   estimate, standard_error, ci_lower, ci_upper, p_value,
+                   srm_p_value, srm_flagged, peeking_flagged, pooled_p_value
+            from replications
+            order by scenario_id, rep
+            """
+        ).fetchall()
+
+    # Without at least one SRM flag, the flag check below proves nothing.
+    assert any(row[12] for row in rows)
+
+    by_id = {s.scenario_id: s for s in scenarios}
+    for row in rows:
+        (
+            scenario_id,
+            _rep,
+            sc,
+            nc,
+            st,
+            nt,
+            estimate,
+            standard_error,
+            ci_lower,
+            ci_upper,
+            p_value,
+            srm_p_value,
+            srm_flagged,
+            peeking_flagged,
+            pooled_p_value,
+        ) = row
+        s = by_id[scenario_id]
+
+        z_res = two_proportion_ztest(
+            successes_control=sc,
+            total_control=nc,
+            successes_treatment=st,
+            total_treatment=nt,
+        )
+        srm_res = srm_check((nc, nt))
+
+        assert estimate == pytest.approx(float(z_res.difference))
+        assert standard_error == pytest.approx(float(z_res.se))
+        assert ci_lower == pytest.approx(float(z_res.ci_lower))
+        assert ci_upper == pytest.approx(float(z_res.ci_upper))
+        assert p_value == pytest.approx(float(z_res.p_value))
+        assert srm_p_value == pytest.approx(float(srm_res.p_value))
+        assert srm_flagged is bool(srm_res.flagged)
+        assert peeking_flagged is bool(peeking_check(s.n_looks).flagged)
+
+        if s.block == "core":
+            pooled_res = two_proportion_ztest(
+                successes_control=sc,
+                total_control=nc,
+                successes_treatment=st,
+                total_treatment=nt,
+                pooled=True,
+            )
+            assert pooled_p_value == pytest.approx(float(pooled_res.p_value))
+        else:
+            assert pooled_p_value is None
