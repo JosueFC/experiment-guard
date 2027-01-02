@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `simulate_binary_experiment` accepts `rho`, the correlation of conversions within a
+  cluster. With the default `rho=0`, seeded results are the same as in 0.2.0.
+- `experimentguard.simulate.simulate_peeking_experiment`: an experiment analysed at
+  several looks that stops at the first significant one.
+- `experimentguard.performance`: performance measures and their Monte Carlo standard
+  errors for the simulation study.
+
+### Fixed
+- The `adjust_pvalues` documentation now says a test is significant when its adjusted
+  p-value is below alpha, matching the rest of the project.
+
 ## [0.2.0] - 2026-12-29
 
 Nothing in this release breaks code written for 0.1.1, and seeded simulations give
